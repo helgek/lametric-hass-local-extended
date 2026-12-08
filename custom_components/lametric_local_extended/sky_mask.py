@@ -163,8 +163,13 @@ def _triangle_centers(vertices: tuple[Point, ...]) -> Iterator[tuple[float, floa
 def _transform(
     panel: Panel, sx: float, sy: float, image_width: int, image_height: int
 ) -> tuple[float, ...]:
-    """Map canvas raster positions back into the upright mask image."""
-    apex, first, second = _right_angle(panel.vertexes, sx, sy)
+    """Map canvas raster positions back into the upright mask image.
+
+    The right angle is found on the panel as built; the canvas may stretch
+    the layout unevenly (e.g. 110 x 74 onto 45 x 22), where a panel turned by
+    45 degrees no longer has a right angle, but still maps affinely.
+    """
+    apex, first, second = _right_angle(panel.vertexes)
     ax, ay = apex.x * sx, apex.y * sy
     fx, fy = (first.x - apex.x) * sx, (first.y - apex.y) * sy
     gx, gy = (second.x - apex.x) * sx, (second.y - apex.y) * sy

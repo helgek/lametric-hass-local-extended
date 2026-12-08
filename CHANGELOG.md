@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.0.0b5 (unreleased)
+## 1.0.0b6 (unreleased)
+
+- Streaming with a mask failed with "Invalid SKY mask: Panel is not a
+  right-angled triangle" when the SKY's layout is stretched unevenly onto the
+  stream canvas and has panels turned by 45 degrees (from LaMetric Local
+  6.1.4).
+
+## 1.0.0b5
 
 - Setup: the area for all apps / effects comes right below "Choose all apps /
   effects", above the list.

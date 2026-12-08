@@ -109,3 +109,20 @@ def test_preview_rotates_mask_with_panel() -> None:
 def test_external_svg_resources_are_rejected(svg: bytes) -> None:
     with pytest.raises(ValueError):
         _mask_areas(svg)
+
+
+def test_uneven_canvas_with_panels_turned_by_45_degrees() -> None:
+    """A SKY whose layout is stretched unevenly onto the canvas still masks.
+
+    Layout of a real SKY (triangle grid 110 x 74, canvas 45 x 22): panels
+    turned by 45 degrees lost their right angle after scaling and the stream
+    start failed with "Panel is not a right-angled triangle".
+    """
+    panels = (
+        Panel("a", "t64", 180, (Point(68, 36), Point(56, 48), Point(56, 24))),
+        Panel("b", "t64", 135, (Point(94, 42), Point(78, 42), Point(94, 26))),
+        Panel("c", "t64", 45, (Point(94, 74), Point(94, 58), Point(110, 74))),
+    )
+    output = rasterize_mask(SVG, Grid(110, 74, panels), 45, 22)
+    assert len(output) == 45 * 22
+    assert output.count(0) > 0

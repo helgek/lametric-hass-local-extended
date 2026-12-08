@@ -579,6 +579,16 @@
                     "description": "How many icons to return (1-200)."
                 }
             }
+        },
+        "check_api": {
+            "name": "Check API (for support/troubleshooting)",
+            "description": "Same as the SKY's Check API button: copies an app / effect and deletes the copy, writes the order back unchanged, asks an app for its flag list and switches the Device Mode for a few seconds and back. Writes the report to the dumps folder and returns it (no API key, Wi-Fi or network details).",
+            "fields": {
+                "device_id": {
+                    "name": "SKY",
+                    "description": "The SKY to check."
+                }
+            }
         }
     },
     "selector": {

@@ -561,6 +561,16 @@
                     "description": "Wie viele Icons geliefert werden (1-200)."
                 }
             }
+        },
+        "check_api": {
+            "name": "API prüfen (für Support/Fehlersuche)",
+            "description": "Wie der Knopf „Check API“ der SKY: kopiert eine App / einen Effekt und löscht die Kopie, schreibt die Reihenfolge unverändert zurück, fragt eine App nach ihren Aktionen und schaltet den Device Mode für einige Sekunden um und zurück. Schreibt den Bericht in den Dumps-Ordner und gibt ihn zurück (ohne API-Key, WLAN- oder Netzwerkdaten).",
+            "fields": {
+                "device_id": {
+                    "name": "SKY",
+                    "description": "Die zu prüfende SKY."
+                }
+            }
         }
     },
     "selector": {

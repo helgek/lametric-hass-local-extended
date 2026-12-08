@@ -340,6 +340,14 @@ async def async_check_api(
     hass: HomeAssistant, parent: LaMetricCoordinator
 ) -> tuple[Path, list[Check]]:
     """Run the checks and write the report; returns the file and the checks."""
+    target, checks, _text = await async_check_api_report(hass, parent)
+    return target, checks
+
+
+async def async_check_api_report(
+    hass: HomeAssistant, parent: LaMetricCoordinator
+) -> tuple[Path, list[Check], str]:
+    """Run the checks and write the report; returns file, checks and report."""
     if parent.app_settings is None:
         raise HomeAssistantError("The API check needs the SKY's app / effect settings")
     checks = [
@@ -357,4 +365,4 @@ async def async_check_api(
         target.write_text(text, encoding="utf-8")
 
     await hass.async_add_executor_job(write)
-    return target, checks
+    return target, checks, text

@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0b8 (unreleased)
+## 1.0.0b9 (unreleased)
+
+- Action `lametric_local_extended.check_api`: the API check of the Check API
+  button, with the report also returned as response (for scripts and tools
+  that cannot open files in the configuration folder).
+
+## 1.0.0b8
 
 - Choosing another "Streaming mask" while the stream renderer runs now shows
   it right away (before: only from the next stream start). A mask given to

@@ -421,3 +421,10 @@ update_widget_settings:
       example: "{color.scheme: 'blue', speed: 7}"
       selector:
         object:
+check_api:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: lametric_local_extended

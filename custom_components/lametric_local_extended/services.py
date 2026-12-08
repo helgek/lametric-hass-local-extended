@@ -313,6 +313,9 @@ SERVICE_UPDATE_WIDGET_SETTINGS_SCHEMA = vol.Schema(
 )
 
 
+SERVICE_CHECK_API = "check_api"
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register all LaMetric services with Home Assistant."""
@@ -400,6 +403,28 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_UPDATE_WIDGET_SETTINGS,
         _async_service_update_widget_settings,
         schema=SERVICE_UPDATE_WIDGET_SETTINGS_SCHEMA,
+    )
+
+    async def _async_service_check_api(call: ServiceCall) -> ServiceResponse:
+        """Run the API check of a SKY; the report also comes back as response."""
+        from .api_check import async_check_api_report  # noqa: PLC0415
+
+        coordinator = async_get_coordinator_by_device_id(
+            hass, call.data[CONF_DEVICE_ID]
+        )
+        target, checks, text = await async_check_api_report(hass, coordinator)
+        return {
+            "file": str(target),
+            "summary": {check.title: check.verdict for check in checks},
+            "report": text,
+        }
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CHECK_API,
+        _async_service_check_api,
+        schema=vol.Schema({vol.Required(CONF_DEVICE_ID): cv.string}),
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
     async def _async_service_find_icons(call: ServiceCall) -> ServiceResponse:

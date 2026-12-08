@@ -75,7 +75,7 @@ pythonpath = ["."]
 # autoload (respx et al. import real httpx, which breaks homeassistant's
 # httpx2.alias_httpx() if it runs first); "no:" blocks the later duplicate
 # autoload registration of the same plugin under its entry-point name.
-addopts = "-p pytest_homeassistant.bootstrap -p no:pytest_homeassistant --cov=custom_components/lametric_hass_local --cov-report=term-missing"
+addopts = "-p pytest_homeassistant.bootstrap -p no:pytest_homeassistant --cov=custom_components/lametric_local_extended --cov-report=term-missing"
 asyncio_mode = "auto"
 
 # ------------------------------------------------------------------------------
@@ -86,7 +86,7 @@ version_toml = [
     "pyproject.toml:project.version"
 ]
 version_variables = [
-    "custom_components/lametric_hass_local/manifest.json:version"
+    "custom_components/lametric_local_extended/manifest.json:version"
 ]
 major_on_zero = false
 # The PSR action's Docker image has no `zip` binary, so use Python's stdlib
@@ -94,8 +94,8 @@ major_on_zero = false
 # zip root, which make_archive(root_dir=...) produces directly.
 build_command = """
 mkdir -p dist
-find custom_components/lametric_hass_local -name "__pycache__" -type d -exec rm -rf {} +
-python3 -c "import shutil; shutil.make_archive('dist/lametric-hass-local', 'zip', 'custom_components/lametric_hass_local')"
+find custom_components/lametric_local_extended -name "__pycache__" -type d -exec rm -rf {} +
+python3 -c "import shutil; shutil.make_archive('dist/lametric-hass-local', 'zip', 'custom_components/lametric_local_extended')"
 """
 
 [tool.semantic_release.changelog]

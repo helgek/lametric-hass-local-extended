@@ -7,7 +7,7 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from lametric import LaMetricApiError
 
-from custom_components.lametric_hass_local.notify import (
+from custom_components.lametric_local_extended.notify import (
     LaMetricNotificationService,
     async_get_service,
 )
@@ -71,7 +71,7 @@ def test_send_message_with_notification_sound() -> None:
     """A valid NotificationSound is accepted and passed along."""
     from homeassistant.components.notify.const import ATTR_DATA
 
-    from custom_components.lametric_hass_local.const import CONF_SOUND
+    from custom_components.lametric_local_extended.const import CONF_SOUND
 
     svc, mock_send = _make_service()
     asyncio.run(svc.async_send_message("hi", **{ATTR_DATA: {CONF_SOUND: "bicycle"}}))
@@ -82,7 +82,7 @@ def test_send_message_with_alarm_sound() -> None:
     """A valid AlarmSound value is accepted."""
     from homeassistant.components.notify.const import ATTR_DATA
 
-    from custom_components.lametric_hass_local.const import CONF_SOUND
+    from custom_components.lametric_local_extended.const import CONF_SOUND
 
     svc, mock_send = _make_service()
     asyncio.run(svc.async_send_message("alert", **{ATTR_DATA: {CONF_SOUND: "alarm1"}}))
@@ -93,7 +93,7 @@ def test_send_message_invalid_sound_raises_service_validation_error() -> None:
     """An unknown sound ID raises ServiceValidationError before calling the device."""
     from homeassistant.components.notify.const import ATTR_DATA
 
-    from custom_components.lametric_hass_local.const import CONF_SOUND
+    from custom_components.lametric_local_extended.const import CONF_SOUND
 
     svc, mock_send = _make_service()
     with pytest.raises(ServiceValidationError, match="bad-sound"):

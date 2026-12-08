@@ -49,7 +49,7 @@
                 <h1>Services</h1>
                 <p>Two device-level services send notifications to a LaMetric device via
                     <code>POST /api/v2/device/notifications</code>. Both are registered under the
-                    <code>lametric_hass_local</code> domain and accept a <code>device_id</code> as their target.
+                    <code>lametric_local_extended</code> domain and accept a <code>device_id</code> as their target.
                 </p>
             </div>
 
@@ -144,7 +144,7 @@
                 </table>
 
                 <h3>YAML example</h3>
-                <pre><code>service: lametric_hass_local.show_message
+                <pre><code>service: lametric_local_extended.show_message
 data:
   device_id: "your_device_id"
   message: "Deploy finished ✓"
@@ -470,7 +470,7 @@ data:
                 </table>
 
                 <h3>YAML example</h3>
-                <pre><code>service: lametric_hass_local.show_chart
+                <pre><code>service: lametric_local_extended.show_chart
 data:
   device_id: "your_device_id"
   data: [1, 3, 5, 7, 9, 7, 5, 3, 1]
@@ -603,7 +603,7 @@ data:
 }</code></pre>
 
                 <h3>Example: enable when dark</h3>
-                <pre><code>service: lametric_hass_local.set_screensaver
+                <pre><code>service: lametric_local_extended.set_screensaver
 target:
   entity_id: select.lametric_brightness_mode
 data:
@@ -611,7 +611,7 @@ data:
   mode: when_dark</code></pre>
 
                 <h3>Example: enable on a schedule (10&nbsp;PM – 7&nbsp;AM)</h3>
-                <pre><code>service: lametric_hass_local.set_screensaver
+                <pre><code>service: lametric_local_extended.set_screensaver
 target:
   entity_id: select.lametric_brightness_mode
 data:
@@ -623,7 +623,7 @@ data:
     end_time: "2000-01-01T07:00:00"</code></pre>
 
                 <h3>Example: disable screensaver</h3>
-                <pre><code>service: lametric_hass_local.set_screensaver
+                <pre><code>service: lametric_local_extended.set_screensaver
 target:
   entity_id: select.lametric_brightness_mode
 data:
@@ -728,7 +728,7 @@ data:
                 <h3>Migration from activate_action</h3>
                 <div class="note">
                     <strong>Breaking change:</strong> The generic
-                    <code>lametric_hass_local.activate_action</code> service has been removed.
+                    <code>lametric_local_extended.activate_action</code> service has been removed.
                     Existing automations must select the new service for their original scene and
                     action, remove <code>target</code> and <code>data.action_id</code>, and retain
                     <code>action_parameters</code> and <code>visible</code> where applicable.
@@ -737,12 +737,12 @@ data:
                 </div>
 
                 <h3>Example: trigger a parameterless countdown start</h3>
-                <pre><code>action: lametric_hass_local.widget_action_start_REPLACE_WITH_IDENTITY_DIGEST
+                <pre><code>action: lametric_local_extended.widget_action_start_REPLACE_WITH_IDENTITY_DIGEST
 data:
   visible: true</code></pre>
 
                 <h3>Example: an action publishing an integer duration parameter</h3>
-                <pre><code>action: lametric_hass_local.widget_action_configure_REPLACE_WITH_IDENTITY_DIGEST
+                <pre><code>action: lametric_local_extended.widget_action_configure_REPLACE_WITH_IDENTITY_DIGEST
 data:
   action_parameters:
     duration: 90

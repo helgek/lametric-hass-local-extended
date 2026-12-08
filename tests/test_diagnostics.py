@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 from lametric.device_states import DeviceState
 
-from custom_components.lametric_hass_local.diagnostics import (
+from custom_components.lametric_local_extended.diagnostics import (
     TO_REDACT,
     async_get_config_entry_diagnostics,
 )

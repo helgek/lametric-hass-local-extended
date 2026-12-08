@@ -9,7 +9,8 @@
             "reauth_successful": "Re-authentication was successful.",
             "reconfigure_successful": "Reconfiguration was successful.",
             "unique_id_mismatch": "This host and API key belong to a different device than the one being reconfigured.",
-            "unknown": "Unexpected error."
+            "unknown": "Unexpected error.",
+            "nothing_to_take_over": "There is no LaMetric Local device left to take over."
         },
         "error": {
             "cannot_connect": "Failed to connect.",
@@ -31,6 +32,21 @@
                 "description": "Choose the SKY apps / effects you want to control from Home Assistant. Each one gets its own device with an Activate button and its settings (colours, speed, style and more). You can change this any time under Configure.",
                 "data": {
                     "effect_widgets": "Apps / effects"
+                }
+            },
+            "user": {
+                "title": "LaMetric Local Extended",
+                "description": "Devices of the LaMetric Local integration can be taken over with all their settings, entity ids and history.",
+                "menu_options": {
+                    "takeover": "Take over a device from LaMetric Local",
+                    "manual": "Set up a device"
+                }
+            },
+            "takeover": {
+                "title": "Take over from LaMetric Local",
+                "description": "The device keeps its entity ids, names, areas and settings, so automations, dashboards and the history keep working. The LaMetric Local entry is disabled afterwards; delete it once everything works.",
+                "data": {
+                    "takeover_from": "Device"
                 }
             }
         }

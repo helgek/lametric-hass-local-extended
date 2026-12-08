@@ -125,7 +125,9 @@ async def async_setup_entry(
     )
 
 
-CHOOSE_EFFECTS_PATH = "Settings > Devices & services > LaMetric Local > Configure"
+CHOOSE_EFFECTS_PATH = (
+    "Settings > Devices & services > LaMetric Local Extended > Configure"
+)
 
 
 class LaMetricChosenEffectsSensor(LaMetricEntity, SensorEntity):

@@ -1,0 +1,238 @@
+# Changelog
+
+## 1.0.0b1 (unreleased)
+
+First version as **LaMetric Local Extended** (`lametric_local_extended`):
+the SKY development of 4.1.0b1–b131 merged with LaMetric Local 6.1.4.
+
+### From LaMetric Local 6.1.4
+
+- SKY stream renderer (gradient effect with dynamic scenes, up to 30 frames
+  per second), streaming mask select and SKY layout / stream preview.
+- Polling pauses while a stream runs; nothing is read from the SKY then.
+- Widget action services per scene (replace `activate_action`).
+- Repairs for an invalid API key and an unreachable device, reconfigure flow,
+  clean-up of entities a version no longer provides.
+- `update_widget_settings` action (for chosen apps / effects it goes through
+  the app / effect settings, in order with their entities).
+- Not taken over: LaMetric Local's private API pairing and its language,
+  region, text animation and auto update entities (the SKY settings
+  entities and the web portal login cover them).
+
+### New
+
+- **Take over a device from LaMetric Local** (config flow): same entity ids,
+  names, areas, settings and history; stored data is copied; the old entry
+  is disabled.
+- **Check API (for support/troubleshooting)** button on the SKY: checks the
+  private API endpoints lametric-py lacks (copy, order, app actions, Device
+  Mode), every change undone, report for issues in `lametric_dumps`.
+- Writes to one app / effect never overlap (no lost changes when a preset
+  sets several colours at once).
+- Polling values fixed (no more `lametric_lab` files): device API every
+  12 s with one retry, two failed polls bridged.
+- Device registry calls updated for Home Assistant 2026.12 (a device belongs
+  to one config entry).
+
+### Since 4.1.0b120 (summary)
+
+- Show … switches per setting ("Show Background colors preset: countries
+  (extra)"), short names with "(extra)" / "(LaMetric)" last, colours named
+  after their setting ("Background colors - color 1"), "(more info →
+  Details)", **Device Mode** with **Auto-scroll**, entity ids following the
+  new names once, icon library with search statistics.
+
+## 4.1.0b1–b119 (development builds, compared with LaMetric Local 4.0.2)
+
+Changes compared with 4.0.2. Almost everything is new for the **LaMetric SKY**;
+other LaMetric devices behave as before, apart from the fixes under
+"Reliability".
+
+### Updating from 4.0.2
+
+- SKY scenes are now named **Switch to …** (their entity ids stay the same).
+- The SKY gets many new entities and devices once you choose apps / effects
+  under **Configure**; preset dropdowns (except colour-list palettes), flag
+  pictures, debug settings and **Delete app / effect** start disabled.
+- Preset, flag and style options carry a number ("066 Germany (black, red,
+  gold)", "25 Dollar"); automations and scripts use these full names. Preset
+  numbers follow the alphabetical order, so a later version that adds presets
+  can change the numbers after the new ones.
+- New dependency `esprima`, installed automatically.
+
+### Highlights
+
+- Every SKY app / effect you choose gets its **own device** in Home Assistant
+  with all its settings, as the LaMetric app shows them: colours, sliders,
+  drop-downs, switches, gradients, styles, flags, GIFs, clock face and more.
+- **No built-in list of apps**: the integration reads each app's / effect's
+  settings page from the SKY and works out its settings, so new and updated
+  apps / effects work without an update of the integration.
+- The **SKY's own settings** (text, sleep mode, time server, sharing, privacy,
+  shape) and **sACN** input in Home Assistant.
+- **Colour presets** for every setting with several colours: palettes,
+  198 country flags and themed collections, each with overview pictures.
+- **Flag pictures** (static and waving) for the Clock face and the GIFs app.
+
+### Setup and configuration
+
+- New options under **Configure** (SKY only): choose the apps / effects you
+  want in Home Assistant. Setting up a SKY ends with this choice; while none
+  are chosen, a repair under **Settings > Repairs** offers it, and the sensor
+  **Apps / effects in Home Assistant** says how many are chosen and where to
+  choose them.
+- Optional **web portal login** ("Log in like the SKY's web portal"): press a
+  button on the SKY to give Home Assistant the rights of the SKY's web portal
+  (needed for Device Sharing and Privacy). Logging out is offered in the same
+  dialog. If the SKY no longer accepts the login, Home Assistant returns to
+  the device API key and shows a notification. A device password is asked
+  for when the SKY has one.
+- Everything uses the SKY's local interface (the same as its web portal) with
+  the device API key by default; nothing goes through the cloud.
+
+### SKY device
+
+- **Mode** select (also repeated on every app / effect device).
+- **SKY light**: brightness as before, plus an **effect list** with all apps /
+  effects installed on the SKY; choosing one shows it.
+- Scenes **Switch to …** for every app / effect.
+- **Active app / effect** (package id in Details), **App / effect order**
+  (order listed in Details), **Displayed GIF** with a picture of the GIFs on
+  screen.
+- SKY settings, named as on the SKY's own settings page: **Text Animation**,
+  **Text Speed**, **Sleep Mode** (with start / end time), **Time Server**
+  (presets or own servers via **Time Server Other**), **Device Sharing**,
+  **Privacy** settings, **Auto Update**.
+- Read only, with the state saying where to change them: **Timezone**,
+  **Language**, **Region**, **Shape** and **Shape Layout** (a picture of the
+  panels with their numbers). Without the web portal login, **Device Sharing**
+  and **Privacy** are sensors saying where to log in.
+- Buttons **Analyse all apps / effects (troubleshooting / refresh entities
+  after app update)** and **Create support dump (only for troubleshooting /
+  support)**; the dump is a zip file in the configuration folder for issue
+  reports (no API key or network details).
+- Activating an app / effect from Home Assistant turns the SKY on and
+  switches sACN input off first, so the app / effect is really shown.
+  Changing settings does not turn the SKY on.
+
+### App / effect devices
+
+Each chosen app / effect (copies listed separately) gets a device, connected
+via the SKY and in the SKY's area, with:
+
+- **App icon** (read from the SKY) and an **App** sensor, e.g.
+  "My Season (com.lametric.effects.myseason)".
+- **Activate** button, **Active** sensor, **Mode**, **Position (when in Auto
+  cycle apps / effects mode)**, **Name** (renames the app / effect and the
+  device), **Duplicate app / effect**, **Delete app / effect** (deletes on
+  one press; starts disabled as a safeguard, enable it to delete) and a
+  **SKY** light.
+- The app's / effect's own settings, shown only while they apply (e.g.
+  background colours only for the colour background, 24 Hours only while the
+  automatic time format is off). Debug settings of the LaMetric app's hidden
+  Debug tab are included but start disabled.
+- **Colours** as lights, named after the choice they belong to ("Triad
+  Color", "My Colors Color 1") and keeping that name while hidden. Colours
+  that can be switched off keep their slot and come back with their colour,
+  also after a restart.
+- **Gradients** as text plus a light per colour stop, and the app's own
+  gradients as **… preset (LaMetric)**.
+- **Styles** with **Style Preview** and **Style Overview**, numbered in the
+  LaMetric app's order ("25 Dollar"), with the same numbers in the overview.
+- **Clock**: clock face, holiday clock faces and names, time colour, custom
+  clock face icon (one of the SKY's icons, a file from the clock's folder, or
+  the new action), with a preview.
+- **GIFs**: preview of all GIFs, actions to add / remove GIFs, and import of
+  a whole folder (`<config>/www/lametric_sky/<app / effect name>`) with folder,
+  import mode, import button and status entities.
+- **Flags of the World**: flag list and single flag.
+- **Patchwork Quilts**: pattern dropdown in the LaMetric app's order and
+  sections ("2-Colored: 8x8 Colors 4 110"), **Patchwork Preview** and
+  **Patchwork Overview** (patterns as the app pictures them, in sections),
+  rotation, colour scheme and colours as the app calculates them.
+- **Settings support** sensor (what the reading of the settings page found)
+  and **Analyse settings (troubleshooting / refresh entities after app
+  update)** button.
+- Settings changed while an app / effect is not on screen are written again
+  as soon as it is shown (the Clock, for one, ignores changes made while
+  hidden).
+- Apps / effects deleted on the SKY, and entities an app / effect no longer
+  has (e.g. after an app update), are removed automatically.
+
+### Colour presets (not from LaMetric)
+
+- **Colour palettes** (common LED / pixel-art palettes, at most 10 colours,
+  plus 16 two-colour pairs) for every colour list and gradient; a gradient
+  gets the colours spread evenly. Presets that look like the LaMetric app's
+  own gradients are left out for gradients.
+- **Country presets**: the colours of 198 flags (UN member states, Vatican
+  City, Palestine, Kosovo, Taiwan, European Union), with a preview and an
+  overview of the flags' colour bands.
+- **Themed presets**, each in its own dropdown: festival, pride and
+  awareness, nature, city, art, sports and color-blind safe.
+- Every setting only gets presets that fit: no more colours than it takes
+  (e.g. two for Ray Dance, Scissors, Stick and Waves; Patchwork Quilts' My
+  Colors: as many as the chosen pattern shows). Themes without a fitting
+  preset get no dropdown.
+- Every preset dropdown has an **overview picture**, enabled together with its
+  dropdown. The overview of the LaMetric app's gradients is always enabled.
+- Only the palettes of colour lists start enabled; gradient palettes,
+  country and themed presets start disabled.
+- The integration's presets carry **(not from LaMetric)** in their names, the
+  app's own **(LaMetric)**. The lists are part of the integration and do not
+  change by themselves.
+- Every preset dropdown is **sorted alphabetically and numbered** ("07 Fire
+  (…)"), with the same numbers in its overview picture. A preset keeps its
+  number in every app / effect; a country's flag pictures share its number
+  ("066 Germany (static)"). The LaMetric app's gradients are numbered in the
+  app's order.
+
+### Flag pictures (not from LaMetric)
+
+- The flags of all 198 countries and the pride flags as 8x8 pictures for the
+  **Clock face icon** and the **GIFs**: each as a still picture ("static",
+  PNG) and a waving flag ("animated", GIF). Start disabled.
+- The preview shows the chosen flag (waving when animated); the overview shows
+  all flags as still pictures.
+- Pictures are made on the fly (no extra files), and each written picture gets
+  its own id, so the SKY shows a new choice at once.
+
+### sACN
+
+- Own device **SKY sACN**: switch, **Mode** (Matrix, Panel Lamp, Shape Lamp),
+  **Effect**, DMX universe / address per mode, per panel universe / address
+  with a **Locate** button, matrix size, pixel, direction and pixel groups.
+  Panels and pixel groups are added and removed as the SKY's tiles change.
+- The SKY device keeps an **sACN** switch and an **sACN Settings** note.
+
+### Actions
+
+- New: `lametric_local_extended.add_color`, `remove_color` (colour lists),
+  `add_gif`, `remove_gif` (GIFs) and `set_clock_face_icon` (Clock).
+
+### Wording
+
+- "App / effect" in all texts, English entity names.
+- Entities with useful extra information say so in their name or state
+  ("… in Details of this entity").
+- Troubleshooting buttons say what they are for.
+
+### Reliability
+
+- All entities of the SKY become unavailable together while the SKY cannot be
+  reached, and come back together.
+- An incomplete Wi-Fi status (seen while the SKY restarts) no longer makes the
+  device unavailable.
+- The log says why the device could not be read (timeout, refused
+  connection, error code).
+- Settings pages are read in a helper process in the background after start-up
+  (with a notification while reading), so Home Assistant starts without
+  waiting; a page read again with the same outcome causes no reload.
+- Enabling a preset dropdown enables its pictures at once: one reload instead
+  of two.
+- Settings the SKY refuses to the device API key no longer stop the other
+  settings; Home Assistant explains where to change them.
+
+### Technical
+
+- New dependency: `esprima` 4.0.1 (reading the SKY's settings pages).

@@ -4,7 +4,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from custom_components.lametric_hass_local.sky_layout import parse_layout, render_clock
+from custom_components.lametric_local_extended.sky_layout import (
+    parse_layout,
+    render_clock,
+)
 
 
 def _layout(frame: dict[str, int] | None = None) -> dict:

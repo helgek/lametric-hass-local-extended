@@ -31,7 +31,7 @@ from .private_api import LaMetricPrivateApi, LaMetricPrivateApiError
 
 PORTAL_LOGIN = "portal_login"
 PORTAL_LOGOUT = "portal_logout"
-LOGIN_NOTIFICATION = "lametric_hass_local_portal_login"
+LOGIN_NOTIFICATION = "lametric_local_extended_portal_login"
 LOGIN_POLL = 2  # seconds between checks, as the web portal does
 
 # Apps that never get a settings device (no usable settings on the SKY).

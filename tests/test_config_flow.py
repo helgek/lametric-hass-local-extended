@@ -18,8 +18,10 @@ from homeassistant.helpers.service_info.ssdp import (
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from lametric import LaMetricConnectionError
 
-from custom_components.lametric_hass_local.config_flow import LaMetricConfigFlowHandler
-from custom_components.lametric_hass_local.const import DEVICES_URL
+from custom_components.lametric_local_extended.config_flow import (
+    LaMetricConfigFlowHandler,
+)
+from custom_components.lametric_local_extended.const import DEVICES_URL
 
 
 class _FakeState:
@@ -461,11 +463,11 @@ def test_create_entry_creates_new_config_entry() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.config_flow.LaMetricDevice",
+            "custom_components.lametric_local_extended.config_flow.LaMetricDevice",
             return_value=fake_device,
         ) as mock_device_cls,
         patch(
-            "custom_components.lametric_hass_local.config_flow.async_get_clientsession",
+            "custom_components.lametric_local_extended.config_flow.async_get_clientsession",
             return_value="session",
         ),
     ):
@@ -509,11 +511,11 @@ def test_create_entry_updates_existing_entry_during_reauth() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.config_flow.LaMetricDevice",
+            "custom_components.lametric_local_extended.config_flow.LaMetricDevice",
             return_value=fake_device,
         ),
         patch(
-            "custom_components.lametric_hass_local.config_flow.async_get_clientsession",
+            "custom_components.lametric_local_extended.config_flow.async_get_clientsession",
             return_value="session",
         ),
     ):
@@ -596,11 +598,11 @@ def test_create_entry_updates_existing_entry_during_reconfigure() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.config_flow.LaMetricDevice",
+            "custom_components.lametric_local_extended.config_flow.LaMetricDevice",
             return_value=fake_device,
         ),
         patch(
-            "custom_components.lametric_hass_local.config_flow.async_get_clientsession",
+            "custom_components.lametric_local_extended.config_flow.async_get_clientsession",
             return_value="session",
         ),
     ):
@@ -632,7 +634,7 @@ def _make_options_flow(config_entry: MagicMock) -> tuple[Any, Any]:
     ``config_entry`` is a property without a setter on the real HA base
     class, so it is patched onto the handler's class instead of the instance.
     """
-    from custom_components.lametric_hass_local.config_flow import (
+    from custom_components.lametric_local_extended.config_flow import (
         LaMetricOptionsFlowHandler,
     )
 
@@ -674,10 +676,47 @@ def _make_options_config_entry(**data: Any) -> MagicMock:
 
 def test_async_get_options_flow_returns_handler() -> None:
     """The config flow exposes an options flow for pairing the Private API."""
-    from custom_components.lametric_hass_local.config_flow import (
+    from custom_components.lametric_local_extended.config_flow import (
         LaMetricOptionsFlowHandler,
     )
 
     options_flow = LaMetricConfigFlowHandler.async_get_options_flow(MagicMock())
 
     assert isinstance(options_flow, LaMetricOptionsFlowHandler)
+
+
+def test_user_step_offers_takeover_from_lametric_local() -> None:
+    """With LaMetric Local devices left, the takeover comes first."""
+    flow = _make_flow()
+    old = MagicMock(entry_id="old-1", unique_id="SA1", title="Living Room SKY")
+    old.data = {"host": "192.168.0.99", "api_key": "key"}
+    old.options = {"effect_widgets": ["com.lametric.clock|w1"]}
+    with patch(
+        "custom_components.lametric_local_extended.config_flow.takeover_candidates",
+        return_value=[old],
+    ):
+        menu = asyncio.run(flow.async_step_user())
+        assert menu["type"] == "menu"
+        assert menu["menu_options"] == ["takeover", "manual"]
+        form = asyncio.run(flow.async_step_takeover())
+        assert form["step_id"] == "takeover"
+        flow.async_set_unique_id = AsyncMock()  # type: ignore[method-assign]
+        flow._abort_if_unique_id_configured = MagicMock()  # type: ignore[method-assign]
+        result = asyncio.run(flow.async_step_takeover({"takeover_from": "old-1"}))
+    assert result["type"] == "create_entry"
+    assert result["title"] == "Living Room SKY"
+    assert result["data"]["takeover_from"] == "old-1"
+    assert result["data"]["host"] == "192.168.0.99"
+    assert result["options"] == {"effect_widgets": ["com.lametric.clock|w1"]}
+    flow.async_set_unique_id.assert_awaited_once_with("SA1", raise_on_progress=False)
+
+
+def test_user_step_without_lametric_local_shows_the_form() -> None:
+    """Nothing to take over: straight to the device form."""
+    flow = _make_flow()
+    with patch(
+        "custom_components.lametric_local_extended.config_flow.takeover_candidates",
+        return_value=[],
+    ):
+        result = asyncio.run(flow.async_step_user())
+    assert result["step_id"] == "manual"

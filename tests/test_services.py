@@ -8,16 +8,16 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from lametric import IconType, LaMetricApiError, NotificationPriority
 
-from custom_components.lametric_hass_local.const import (
+from custom_components.lametric_local_extended.const import (
     CONF_CYCLES,
     CONF_ICON_TYPE,
     CONF_PRIORITY,
 )
-from custom_components.lametric_hass_local.light import (
+from custom_components.lametric_local_extended.light import (
     _coerce_rgb_data,
     _coerce_stream_config,
 )
-from custom_components.lametric_hass_local.services import async_send_notification
+from custom_components.lametric_local_extended.services import async_send_notification
 
 # ── _coerce_rgb_data ─────────────────────────────────────────────────────────
 
@@ -127,7 +127,7 @@ def test_send_notification_invalid_sound_raises_service_validation_error(
     """An invalid sound name raises ServiceValidationError before the API is called."""
     from lametric import SimpleFrame
 
-    from custom_components.lametric_hass_local.const import CONF_SOUND
+    from custom_components.lametric_local_extended.const import CONF_SOUND
 
     coordinator.device.send_notification = AsyncMock()
     call = _make_service_call(**{CONF_SOUND: "totally-invalid-sound"})
@@ -146,7 +146,7 @@ def test_send_notification_with_valid_sound_calls_device(
     """A valid NotificationSound value is accepted and the notification is sent."""
     from lametric import SimpleFrame
 
-    from custom_components.lametric_hass_local.const import CONF_SOUND
+    from custom_components.lametric_local_extended.const import CONF_SOUND
 
     coordinator.device.send_notification = AsyncMock()
     call = _make_service_call(**{CONF_SOUND: "bicycle"})
@@ -161,7 +161,7 @@ def test_send_notification_with_valid_sound_calls_device(
 
 def _register_services(hass: MagicMock) -> dict:
     """Call async_setup_services and return {service_name: handler_fn}."""
-    from custom_components.lametric_hass_local.services import async_setup_services
+    from custom_components.lametric_local_extended.services import async_setup_services
 
     captured: dict = {}
 
@@ -183,7 +183,7 @@ def test_show_message_handler_sends_notification(coordinator: MagicMock) -> None
     """show_message service handler sends a notification with the right text."""
     from unittest.mock import patch
 
-    from custom_components.lametric_hass_local.const import (
+    from custom_components.lametric_local_extended.const import (
         CONF_MESSAGE,
         SERVICE_SHOW_MESSAGE,
     )
@@ -202,7 +202,7 @@ def test_show_message_handler_sends_notification(coordinator: MagicMock) -> None
     }
 
     with patch(
-        "custom_components.lametric_hass_local.services.async_get_coordinator_by_device_id",
+        "custom_components.lametric_local_extended.services.async_get_coordinator_by_device_id",
         return_value=coordinator,
     ):
         asyncio.run(handlers[SERVICE_SHOW_MESSAGE](call))
@@ -214,7 +214,7 @@ def test_show_chart_handler_sends_notification(coordinator: MagicMock) -> None:
     """show_chart service handler sends a notification with chart frames."""
     from unittest.mock import patch
 
-    from custom_components.lametric_hass_local.const import (
+    from custom_components.lametric_local_extended.const import (
         CONF_DATA,
         SERVICE_SHOW_CHART,
     )
@@ -233,7 +233,7 @@ def test_show_chart_handler_sends_notification(coordinator: MagicMock) -> None:
     }
 
     with patch(
-        "custom_components.lametric_hass_local.services.async_get_coordinator_by_device_id",
+        "custom_components.lametric_local_extended.services.async_get_coordinator_by_device_id",
         return_value=coordinator,
     ):
         asyncio.run(handlers[SERVICE_SHOW_CHART](call))
@@ -247,7 +247,7 @@ def test_update_widget_settings_handler_calls_private_device(
     """update_widget_settings handler calls private_device.update_widget_settings."""
     from unittest.mock import patch
 
-    from custom_components.lametric_hass_local.const import (
+    from custom_components.lametric_local_extended.const import (
         CONF_APP_PACKAGE,
         CONF_APP_WIDGET,
         CONF_SETTINGS_CHANGES,
@@ -267,7 +267,7 @@ def test_update_widget_settings_handler_calls_private_device(
     }
 
     with patch(
-        "custom_components.lametric_hass_local.services.async_get_coordinator_by_device_id",
+        "custom_components.lametric_local_extended.services.async_get_coordinator_by_device_id",
         return_value=coordinator,
     ):
         asyncio.run(handlers[SERVICE_UPDATE_WIDGET_SETTINGS](call))
@@ -285,7 +285,7 @@ def test_update_widget_settings_handler_raises_on_api_error(
 
     from lametric import LaMetricApiError
 
-    from custom_components.lametric_hass_local.const import (
+    from custom_components.lametric_local_extended.const import (
         CONF_APP_PACKAGE,
         CONF_APP_WIDGET,
         CONF_SETTINGS_CHANGES,
@@ -308,7 +308,7 @@ def test_update_widget_settings_handler_raises_on_api_error(
 
     with (
         patch(
-            "custom_components.lametric_hass_local.services.async_get_coordinator_by_device_id",
+            "custom_components.lametric_local_extended.services.async_get_coordinator_by_device_id",
             return_value=coordinator,
         ),
         pytest.raises(HomeAssistantError),
@@ -321,7 +321,7 @@ def test_coerce_stream_config_from_dict_path() -> None:
     from unittest.mock import MagicMock, patch
 
     with patch(
-        "custom_components.lametric_hass_local.light.StreamConfig.from_dict",
+        "custom_components.lametric_local_extended.light.StreamConfig.from_dict",
         return_value=MagicMock(),
     ) as mock_from_dict:
         _coerce_stream_config({"width": 8, "height": 8})
@@ -340,7 +340,7 @@ def test_coerce_stream_config_unwraps_canvas_key() -> None:
     }
 
     with patch(
-        "custom_components.lametric_hass_local.light.StreamConfig.from_dict",
+        "custom_components.lametric_local_extended.light.StreamConfig.from_dict",
         return_value=MagicMock(),
     ) as mock_from_dict:
         _coerce_stream_config({"canvas": inner})
@@ -359,7 +359,7 @@ def test_coerce_stream_config_fixes_null_post_process_type() -> None:
     }
 
     with patch(
-        "custom_components.lametric_hass_local.light.StreamConfig.from_dict",
+        "custom_components.lametric_local_extended.light.StreamConfig.from_dict",
         return_value=MagicMock(),
     ) as mock_from_dict:
         _coerce_stream_config(inner)

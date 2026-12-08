@@ -6,7 +6,7 @@ show_chart:
       required: true
       selector:
         device:
-          integration: lametric_hass_local
+          integration: lametric_local_extended
     data:
       required: true
       example: "[1,2,3,4,5,4,3,2,1]"
@@ -114,7 +114,7 @@ show_message:
 start_stream:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: light
   fields:
     config:
@@ -157,22 +157,22 @@ start_stream:
 stop_stream:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: light
 get_sky_layout:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: light
 get_sky_masks:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: light
 send_stream_data:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: light
   fields:
     session_id:
@@ -200,7 +200,7 @@ send_stream_data:
 update_stream_renderer:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: light
   fields:
     colors:
@@ -253,7 +253,7 @@ update_stream_renderer:
 set_screensaver:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: select
   fields:
     enabled:
@@ -279,7 +279,7 @@ set_screensaver:
 add_color:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: text
   fields:
     rgb_color:
@@ -291,7 +291,7 @@ add_color:
 remove_color:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: text
   fields:
     color:
@@ -311,7 +311,7 @@ remove_color:
 add_gif:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: sensor
   fields:
     file:
@@ -341,7 +341,7 @@ add_gif:
 remove_gif:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: sensor
   fields:
     name:
@@ -361,7 +361,7 @@ remove_gif:
 set_clock_face_icon:
   target:
     entity:
-      integration: lametric_hass_local
+      integration: lametric_local_extended
       domain: select
   fields:
     file:

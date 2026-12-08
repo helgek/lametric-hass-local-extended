@@ -2,7 +2,9 @@
 
 from unittest.mock import MagicMock, patch
 
-from custom_components.lametric_hass_local.entity import async_cleanup_stale_entities
+from custom_components.lametric_local_extended.entity import (
+    async_cleanup_stale_entities,
+)
 
 
 def _make_registry_entry(*, domain: str, unique_id: str, entity_id: str) -> MagicMock:
@@ -34,11 +36,11 @@ def test_removes_only_stale_entries_of_the_given_domain() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.entity.er.async_get",
+            "custom_components.lametric_local_extended.entity.er.async_get",
             return_value=registry,
         ),
         patch(
-            "custom_components.lametric_hass_local.entity.er.async_entries_for_config_entry",
+            "custom_components.lametric_local_extended.entity.er.async_entries_for_config_entry",
             return_value=[stale_switch, kept_switch, other_domain],
         ),
     ):
@@ -62,11 +64,11 @@ def test_no_removal_when_nothing_is_stale() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.entity.er.async_get",
+            "custom_components.lametric_local_extended.entity.er.async_get",
             return_value=registry,
         ),
         patch(
-            "custom_components.lametric_hass_local.entity.er.async_entries_for_config_entry",
+            "custom_components.lametric_local_extended.entity.er.async_entries_for_config_entry",
             return_value=[kept],
         ),
     ):

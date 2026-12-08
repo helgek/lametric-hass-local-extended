@@ -9,7 +9,8 @@
             "reauth_successful": "Erneute Authentifizierung erfolgreich.",
             "reconfigure_successful": "Neukonfiguration erfolgreich.",
             "unique_id_mismatch": "Dieser Host und API-Schlüssel gehören zu einem anderen Gerät als dem, das gerade neu konfiguriert wird.",
-            "unknown": "Unerwarteter Fehler."
+            "unknown": "Unerwarteter Fehler.",
+            "nothing_to_take_over": "Es gibt kein Gerät in LaMetric Local mehr zum Übernehmen."
         },
         "error": {
             "cannot_connect": "Verbindung fehlgeschlagen.",
@@ -31,6 +32,21 @@
                 "description": "Wähle die SKY-Apps / -Effekte, die du über Home Assistant steuern möchtest. Jede erhält ein eigenes Gerät mit Aktivieren-Taste und ihren Einstellungen (Farben, Geschwindigkeit, Stil und mehr). Das kannst du jederzeit unter Konfigurieren ändern.",
                 "data": {
                     "effect_widgets": "Apps / Effekte"
+                }
+            },
+            "user": {
+                "title": "LaMetric Local Extended",
+                "description": "Geräte der Integration LaMetric Local können mit allen Einstellungen, Entity-IDs und dem Verlauf übernommen werden.",
+                "menu_options": {
+                    "takeover": "Gerät aus LaMetric Local übernehmen",
+                    "manual": "Gerät einrichten"
+                }
+            },
+            "takeover": {
+                "title": "Aus LaMetric Local übernehmen",
+                "description": "Das Gerät behält seine Entity-IDs, Namen, Bereiche und Einstellungen, Automationen, Dashboards und der Verlauf funktionieren also weiter. Der Eintrag in LaMetric Local wird danach deaktiviert; lösche ihn, sobald alles läuft.",
+                "data": {
+                    "takeover_from": "Gerät"
                 }
             }
         }

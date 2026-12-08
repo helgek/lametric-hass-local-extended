@@ -7,8 +7,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from lametric.device_states import DeviceState
 
-from custom_components.lametric_hass_local.image import LaMetricSkyPreview
-from custom_components.lametric_hass_local.sky_layout import parse_layout
+from custom_components.lametric_local_extended.image import LaMetricSkyPreview
+from custom_components.lametric_local_extended.sky_layout import parse_layout
 from tests.test_sky_layout import _layout
 
 
@@ -28,7 +28,7 @@ def _entity() -> tuple[LaMetricSkyPreview, MagicMock]:
 
     hass.async_add_executor_job = AsyncMock(side_effect=render)
     with patch(
-        "custom_components.lametric_hass_local.image.ImageEntity.__init__",
+        "custom_components.lametric_local_extended.image.ImageEntity.__init__",
         return_value=None,
     ):
         entity = LaMetricSkyPreview(hass, coordinator)
@@ -110,7 +110,7 @@ async def test_image_entity_registers_and_renders_in_home_assistant(
         hass=hass,
         logger=logging.getLogger(__name__),
         domain="image",
-        platform_name="lametric_hass_local",
+        platform_name="lametric_local_extended",
         platform=None,
         scan_interval=timedelta(seconds=30),
         entity_namespace=None,

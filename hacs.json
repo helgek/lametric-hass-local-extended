@@ -1,7 +1,5 @@
 {
     "homeassistant": "2026.12.0",
-    "name": "LaMetric Local",
-    "render_readme": false,
-    "zip_release": true,
-    "filename": "lametric-hass-local.zip"
+    "name": "LaMetric Local Extended",
+    "render_readme": true
 }

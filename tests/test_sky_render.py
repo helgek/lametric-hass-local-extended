@@ -12,20 +12,23 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.lametric_hass_local import sky_render
-from custom_components.lametric_hass_local.sky_dynamics import (
+from custom_components.lametric_local_extended import sky_render
+from custom_components.lametric_local_extended.sky_dynamics import (
     Dynamics,
     scene_colors,
 )
-from custom_components.lametric_hass_local.sky_gradient import GradientEffect
-from custom_components.lametric_hass_local.sky_layout import parse_layout
-from custom_components.lametric_hass_local.sky_render import (
+from custom_components.lametric_local_extended.sky_gradient import GradientEffect
+from custom_components.lametric_local_extended.sky_layout import parse_layout
+from custom_components.lametric_local_extended.sky_render import (
     LMSP_HEADER,
     SkyRenderer,
 )
 from tests.test_sky_layout import _layout
 
 SESSION = "ab" * 16
+
+
+_CLOCK = "custom_components.lametric_local_extended.sky_gradient.monotonic"
 
 
 def _effect(width: int = 9, height: int = 1, **options: Any) -> GradientEffect:
@@ -60,7 +63,7 @@ def test_gradient_blends_linearly_and_restarts_on_change() -> None:
     effect = GradientEffect(
         4, 1, {"colors": [(0, 0, 0), (0, 0, 0)], "gradient_angle": 0, "transition": 1}
     )
-    with patch("custom_components.lametric_hass_local.sky_gradient.monotonic") as clock:
+    with patch(_CLOCK) as clock:
         clock.return_value = 100.0
         effect.update({"colors": [(200, 0, 0), (200, 0, 0)]})
         effect.render(100.25)
@@ -251,7 +254,7 @@ def test_renderer_stops_and_notifies_on_send_failure() -> None:
         renderer._on_stopped = stopped
         with (
             _network(asyncio.get_running_loop(), sock),
-            patch("custom_components.lametric_hass_local.sky_render.LOGGER") as log,
+            patch("custom_components.lametric_local_extended.sky_render.LOGGER") as log,
         ):
             await renderer.async_start()
             await asyncio.sleep(0.3)
@@ -344,7 +347,7 @@ def test_renderer_warns_when_it_cannot_keep_up() -> None:
             _network(asyncio.get_running_loop(), sock),
             patch.object(sky_render, "STATS_WINDOW", 0.5),
             patch(
-                "custom_components.lametric_hass_local.sky_render.LOGGER.warning"
+                "custom_components.lametric_local_extended.sky_render.LOGGER.warning"
             ) as warning,
         ):
             await renderer.async_start()
@@ -406,7 +409,7 @@ def test_gradient_plays_dynamics_and_returns_to_static_colors() -> None:
         "transition": 0,
         "dynamics": {"palette": [(255, 0, 0), (0, 255, 0), (0, 0, 255)], "speed": 1.0},
     }
-    with patch("custom_components.lametric_hass_local.sky_gradient.monotonic") as clock:
+    with patch(_CLOCK) as clock:
         clock.return_value = 100.0
         effect = GradientEffect(4, 1, options)
         effect.render(100.0)
@@ -427,7 +430,7 @@ def test_gradient_plays_dynamics_and_returns_to_static_colors() -> None:
 
 
 def test_gradient_blends_into_a_moving_scene_target() -> None:
-    with patch("custom_components.lametric_hass_local.sky_gradient.monotonic") as clock:
+    with patch(_CLOCK) as clock:
         clock.return_value = 100.0
         effect = GradientEffect(
             4,
@@ -484,7 +487,7 @@ def test_renderer_stops_on_a_frame_that_fails_to_render() -> None:
         renderer.render = flaky  # type: ignore[method-assign]
         with (
             _network(asyncio.get_running_loop(), sock),
-            patch("custom_components.lametric_hass_local.sky_render.LOGGER") as log,
+            patch("custom_components.lametric_local_extended.sky_render.LOGGER") as log,
         ):
             await renderer.async_start()
             await asyncio.sleep(0.3)

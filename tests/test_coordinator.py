@@ -18,16 +18,16 @@ from lametric import (
 )
 from lametric.device_states import DeviceState
 
-from custom_components.lametric_hass_local.clients import (
+from custom_components.lametric_local_extended.clients import (
     StreamingDevice,
     StreamingPrivateDevice,
 )
-from custom_components.lametric_hass_local.const import (
+from custom_components.lametric_local_extended.const import (
     APPS_REFRESH_INTERVAL,
     HOST_UNREACHABLE_ISSUE_THRESHOLD,
 )
-from custom_components.lametric_hass_local.coordinator import LaMetricCoordinator
-from custom_components.lametric_hass_local.polling import POLLING
+from custom_components.lametric_local_extended.coordinator import LaMetricCoordinator
+from custom_components.lametric_local_extended.polling import POLLING
 
 
 class _FakeDevice:
@@ -130,15 +130,15 @@ def _make_coordinator(
 
     with (
         patch(
-            "custom_components.lametric_hass_local.coordinator.LaMetricDevice",
+            "custom_components.lametric_local_extended.coordinator.LaMetricDevice",
             return_value=device,
         ),
         patch(
-            "custom_components.lametric_hass_local.coordinator.LaMetricPrivateDevice",
+            "custom_components.lametric_local_extended.coordinator.LaMetricPrivateDevice",
             return_value=private_device or _FakePrivateDevice(host=device.host),
         ),
         patch(
-            "custom_components.lametric_hass_local.coordinator.async_get_clientsession",
+            "custom_components.lametric_local_extended.coordinator.async_get_clientsession",
             return_value=MagicMock(),
         ),
     ):
@@ -161,10 +161,10 @@ def test_coordinator_init_creates_device_with_correct_host() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.coordinator.LaMetricDevice"
+            "custom_components.lametric_local_extended.coordinator.LaMetricDevice"
         ) as mock_device,
         patch(
-            "custom_components.lametric_hass_local.coordinator.async_get_clientsession"
+            "custom_components.lametric_local_extended.coordinator.async_get_clientsession"
         ),
     ):
         LaMetricCoordinator(hass, config_entry)
@@ -181,12 +181,12 @@ def test_coordinator_init_falls_back_to_api_key_for_private_device() -> None:
     config_entry.data = {CONF_HOST: "10.0.0.1", CONF_API_KEY: "secret-key"}
 
     with (
-        patch("custom_components.lametric_hass_local.coordinator.LaMetricDevice"),
+        patch("custom_components.lametric_local_extended.coordinator.LaMetricDevice"),
         patch(
-            "custom_components.lametric_hass_local.coordinator.LaMetricPrivateDevice"
+            "custom_components.lametric_local_extended.coordinator.LaMetricPrivateDevice"
         ) as mock_private_device,
         patch(
-            "custom_components.lametric_hass_local.coordinator.async_get_clientsession"
+            "custom_components.lametric_local_extended.coordinator.async_get_clientsession"
         ),
     ):
         LaMetricCoordinator(hass, config_entry)
@@ -258,7 +258,7 @@ def test_apps_are_not_refreshed_again_inside_ttl(device_state: DeviceState) -> N
 
     with (
         patch(
-            "custom_components.lametric_hass_local.coordinator.monotonic",
+            "custom_components.lametric_local_extended.coordinator.monotonic",
             return_value=100.0 + APPS_REFRESH_INTERVAL.total_seconds() - 1,
         ),
         patch.object(
@@ -282,7 +282,7 @@ def test_apps_are_refreshed_after_ttl_expires(device_state: DeviceState) -> None
     coordinator._last_apps_refresh = 100.0
 
     with patch(
-        "custom_components.lametric_hass_local.coordinator.monotonic",
+        "custom_components.lametric_local_extended.coordinator.monotonic",
         side_effect=[100.0 + APPS_REFRESH_INTERVAL.total_seconds() + 1, 500.0],
     ):
         asyncio.run(coordinator._async_refresh_apps_if_needed(device_state))
@@ -401,7 +401,7 @@ def test_sky_layout_is_cached_and_refreshed_after_expiry(
     coordinator = _make_coordinator(_FakeDevice(state=device_state), private)
     private.get_layout = AsyncMock(return_value=_layout())
     with patch(
-        "custom_components.lametric_hass_local.coordinator.monotonic",
+        "custom_components.lametric_local_extended.coordinator.monotonic",
         side_effect=[100.0, 101.0, 500.0, 501.0],
     ):
         first = asyncio.run(coordinator.async_get_sky_layout())
@@ -414,7 +414,7 @@ def test_sky_layout_is_cached_and_refreshed_after_expiry(
 
 
 def test_sky_mask_download_is_local_and_cached(device_state: DeviceState) -> None:
-    from custom_components.lametric_hass_local.sky_layout import parse_layout
+    from custom_components.lametric_local_extended.sky_layout import parse_layout
     from tests.test_sky_layout import _layout
 
     private = _FakePrivateDevice()
@@ -443,7 +443,7 @@ def test_sky_mask_download_is_local_and_cached(device_state: DeviceState) -> Non
     layout = parse_layout(_layout())
 
     with patch(
-        "custom_components.lametric_hass_local.coordinator.async_get_clientsession",
+        "custom_components.lametric_local_extended.coordinator.async_get_clientsession",
         return_value=session,
     ):
         assert asyncio.run(coordinator.async_get_sky_mask("1", layout, 1, 1)) == b"\xff"
@@ -476,7 +476,7 @@ def test_sky_mask_rejects_unsafe_paths(device_state: DeviceState, image: str) ->
 
 
 def test_sky_mask_rejects_unknown_id_and_redirect(device_state: DeviceState) -> None:
-    from custom_components.lametric_hass_local.sky_layout import parse_layout
+    from custom_components.lametric_local_extended.sky_layout import parse_layout
     from tests.test_sky_layout import _layout
 
     private = _FakePrivateDevice()
@@ -500,7 +500,7 @@ def test_sky_mask_rejects_unknown_id_and_redirect(device_state: DeviceState) -> 
     session.get.return_value.__aexit__ = AsyncMock(return_value=None)
     with (
         patch(
-            "custom_components.lametric_hass_local.coordinator.async_get_clientsession",
+            "custom_components.lametric_local_extended.coordinator.async_get_clientsession",
             return_value=session,
         ),
         pytest.raises(HomeAssistantError, match="Failed to download"),
@@ -576,7 +576,7 @@ def test_failed_mask_save_does_not_change_selection(device_state: DeviceState) -
 
 
 async def test_mask_stores_are_persistent_and_per_entry(hass: HomeAssistant) -> None:
-    from custom_components.lametric_hass_local.coordinator import sky_mask_store
+    from custom_components.lametric_local_extended.coordinator import sky_mask_store
 
     first = sky_mask_store(hass, "one")
     second = sky_mask_store(hass, "two")
@@ -594,7 +594,7 @@ def test_auth_error_creates_invalid_api_key_issue() -> None:
     )
     entry_id = coordinator.config_entry.entry_id
 
-    with patch("custom_components.lametric_hass_local.coordinator.ir") as mock_ir:
+    with patch("custom_components.lametric_local_extended.coordinator.ir") as mock_ir:
         with pytest.raises(ConfigEntryAuthFailed):
             asyncio.run(coordinator._async_update_data())
 
@@ -612,7 +612,7 @@ def test_connection_error_below_threshold_does_not_create_issue() -> None:
         _FakeDevice(state=LaMetricConnectionError("unreachable"))
     )
 
-    with patch("custom_components.lametric_hass_local.coordinator.ir") as mock_ir:
+    with patch("custom_components.lametric_local_extended.coordinator.ir") as mock_ir:
         with pytest.raises(UpdateFailed):
             asyncio.run(coordinator._async_update_data())
 
@@ -627,7 +627,7 @@ def test_connection_error_at_threshold_creates_host_unreachable_issue() -> None:
     )
     coordinator._consecutive_connection_failures = HOST_UNREACHABLE_ISSUE_THRESHOLD - 1
 
-    with patch("custom_components.lametric_hass_local.coordinator.ir") as mock_ir:
+    with patch("custom_components.lametric_local_extended.coordinator.ir") as mock_ir:
         with pytest.raises(UpdateFailed):
             asyncio.run(coordinator._async_update_data())
 
@@ -644,7 +644,7 @@ def test_successful_fetch_resets_failures_and_clears_issues(
     coordinator = _make_coordinator(_FakeDevice(state=device_state, apps={}))
     coordinator._consecutive_connection_failures = 3
 
-    with patch("custom_components.lametric_hass_local.coordinator.ir") as mock_ir:
+    with patch("custom_components.lametric_local_extended.coordinator.ir") as mock_ir:
         asyncio.run(coordinator._async_update_data())
 
     assert coordinator._consecutive_connection_failures == 0
@@ -704,7 +704,7 @@ def test_paused_poll_ignores_stale_device_status(
     asyncio.run(coordinator.async_set_stream_active(True))
 
     with patch(
-        "custom_components.lametric_hass_local.coordinator.LOGGER.warning"
+        "custom_components.lametric_local_extended.coordinator.LOGGER.warning"
     ) as warning:
         asyncio.run(coordinator._async_update_data())
 

@@ -21,12 +21,12 @@ from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.helpers.translation import async_get_translations
 from lametric.device_apps import Parameter
 
-from custom_components.lametric_hass_local.const import DOMAIN
-from custom_components.lametric_hass_local.scene import (
+from custom_components.lametric_local_extended.const import DOMAIN
+from custom_components.lametric_local_extended.scene import (
     LaMetricSceneEntity,
     async_setup_entry,
 )
-from custom_components.lametric_hass_local.services import (
+from custom_components.lametric_local_extended.services import (
     WidgetActionServices,
     widget_action_service_id,
 )
@@ -96,7 +96,7 @@ def _setup_scene_platform(
         collected.extend(cast(LaMetricSceneEntity, entity) for entity in new_entities)
 
     with patch(
-        "custom_components.lametric_hass_local.scene.er.async_get",
+        "custom_components.lametric_local_extended.scene.er.async_get",
         return_value=registry,
     ):
         asyncio.run(async_setup_entry(hass, config_entry, _async_add_entities))
@@ -532,7 +532,7 @@ async def test_dynamic_action_sync_and_cleanup(
         coordinator.data.serial_number, "com.lametric.clock", "widget2", "start"
     )
     with patch(
-        "custom_components.lametric_hass_local.services.async_set_service_schema"
+        "custom_components.lametric_local_extended.services.async_set_service_schema"
     ) as register:
         services.async_sync()
         register.assert_not_called()
@@ -578,7 +578,7 @@ async def test_dynamic_actions_follow_entity_lifecycle(
         logging.getLogger(__name__), "scene", hass
     )
     with patch(
-        "custom_components.lametric_hass_local.scene.async_get_translations",
+        "custom_components.lametric_local_extended.scene.async_get_translations",
         return_value=action_translations,
     ):
         await component.async_add_entities([entity])

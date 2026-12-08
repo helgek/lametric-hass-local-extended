@@ -238,5 +238,5 @@ class LaMetricAnalyseAllButton(LaMetricEntity, ButtonEntity):
         entry.async_create_background_task(
             self.hass,
             _async_analyse_in_background(self.hass, entry, app_settings, force=True),
-            "lametric_hass_local analyse all apps / effects",
+            "lametric_local_extended analyse all apps / effects",
         )

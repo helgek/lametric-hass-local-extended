@@ -92,12 +92,12 @@
 
             <section id="sky-layout">
                 <h2>Layout and masks</h2>
-                <p>Call <code>lametric_hass_local.get_sky_layout</code> for the target light and save the
+                <p>Call <code>lametric_local_extended.get_sky_layout</code> for the target light and save the
                     response. It contains <code>pixel</code> and <code>triangle</code> grids with
                     <code>width</code>, <code>height</code> and panel polygons; <code>frame</code> is the
                     optional pixel-grid content rectangle. Coordinates start at the upper left, with x increasing
                     right and y increasing down. RGB frames are row-major.</p>
-                <p>Call <code>lametric_hass_local.get_sky_masks</code> to obtain the device's available
+                <p>Call <code>lametric_local_extended.get_sky_masks</code> to obtain the device's available
                     <code>masks</code> as ID and name pairs. The private API must be paired and reachable.
                     Mask artwork is loaded from the local SKY on demand, not bundled with the integration.
                     Layouts and masks are cached temporarily and refreshed after five minutes.</p>
@@ -322,7 +322,7 @@ cards:
 }</code></pre>
 
                 <h3>Example: basic pixel mode</h3>
-                <pre><code>service: lametric_hass_local.start_stream
+                <pre><code>service: lametric_local_extended.start_stream
 target:
   entity_id: light.lametric_sky_light
 data:
@@ -334,7 +334,7 @@ data:
         type: none</code></pre>
 
                 <h3>Example: pixel mode with fading effect</h3>
-                <pre><code>service: lametric_hass_local.start_stream
+                <pre><code>service: lametric_local_extended.start_stream
 target:
   entity_id: light.lametric_sky_light
 data:
@@ -443,7 +443,7 @@ data:
                 </div>
 
                 <h3>Example: renderer with live updates</h3>
-                <pre><code>service: lametric_hass_local.start_stream
+                <pre><code>service: lametric_local_extended.start_stream
 target:
   entity_id: light.lametric_sky_light
 data:
@@ -460,7 +460,7 @@ data:
     clock: true
 
 # later, e.g. from a state trigger:
-service: lametric_hass_local.update_stream_renderer
+service: lametric_local_extended.update_stream_renderer
 target:
   entity_id: light.lametric_sky_light
 data:
@@ -536,7 +536,7 @@ data:
                     preview shows the selected mask, not per-frame overrides, even while pixel mode is active.</p>
 
                 <h3>Example</h3>
-                <pre><code>service: lametric_hass_local.send_stream_data
+                <pre><code>service: lametric_local_extended.send_stream_data
 target:
   entity_id: light.lametric_sky_light
 data:
@@ -564,7 +564,7 @@ data:
                 <p>Stops the active streaming session. The device returns to its normal app display immediately.
                     The service takes no additional fields beyond the entity target.</p>
 
-                <pre><code>service: lametric_hass_local.stop_stream
+                <pre><code>service: lametric_local_extended.stop_stream
 target:
   entity_id: light.lametric_sky_light</code></pre>
 

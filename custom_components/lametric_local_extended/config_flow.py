@@ -51,6 +51,7 @@ from yarl import URL
 
 from .const import CONF_EFFECT_WIDGETS, DEVICES_URL, DOMAIN, LOGGER
 from .options_flow import LaMetricOptionsFlowHandler, effect_choices
+from .takeover import CONF_TAKEOVER, takeover_candidates
 
 
 class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
@@ -186,9 +187,59 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Start the flow from the user-initiated entry point."""
+        """Start the flow from the user-initiated entry point.
 
+        With devices still in LaMetric Local (lametric_hass_local), taking one
+        over is offered first.
+        """
+
+        if takeover_candidates(self.hass):
+            return self.async_show_menu(
+                step_id="user", menu_options=["takeover", "manual"]
+            )
         return await self.async_step_manual(user_input)
+
+    async def async_step_takeover(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Take over a device of LaMetric Local with all its settings.
+
+        The new entry starts with the old one's settings; its first start
+        moves the devices, entities (same entity ids) and stored data over
+        and disables the old entry.
+        """
+        candidates = {entry.entry_id: entry for entry in takeover_candidates(self.hass)}
+        if not candidates:
+            return self.async_abort(reason="nothing_to_take_over")
+        if user_input is not None:
+            old = candidates.get(user_input[CONF_TAKEOVER])
+            if old is None:
+                return self.async_abort(reason="nothing_to_take_over")
+            await self.async_set_unique_id(old.unique_id, raise_on_progress=False)
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=old.title,
+                data={**old.data, CONF_TAKEOVER: old.entry_id},
+                options=dict(old.options),
+            )
+        return self.async_show_form(
+            step_id="takeover",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_TAKEOVER, default=next(iter(candidates))
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=entry_id, label=entry.title)
+                                for entry_id, entry in candidates.items()
+                            ],
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+        )
 
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]

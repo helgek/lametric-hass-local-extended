@@ -1220,7 +1220,7 @@ class EffectColorList(LaMetricEffectEntity, TextEntity):
         await self._async_set({self._field.key: colors})
 
     async def async_add_color(self, rgb_color: list[int]) -> None:
-        """Append a colour (service lametric_hass_local.add_color)."""
+        """Append a colour (service lametric_local_extended.add_color)."""
         await self.coordinator.async_request_refresh()
         colors = [*self._colors(), rgb_to_hex(rgb_color)]
         self._check_count(colors)
@@ -1996,7 +1996,7 @@ class EffectGifList(LaMetricEffectEntity, SensorEntity):
         name: str | None = None,
         icon_id: int | None = None,
     ) -> None:
-        """Append an 8x8 GIF or PNG (service lametric_hass_local.add_gif).
+        """Append an 8x8 GIF or PNG (service lametric_local_extended.add_gif).
 
         ``icon_id``: an icon of the LaMetric gallery (icon library on).
         """

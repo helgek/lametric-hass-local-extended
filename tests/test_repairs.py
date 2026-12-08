@@ -9,8 +9,8 @@ from homeassistant.components.repairs import FlowType
 from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_RECONFIGURE
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.lametric_hass_local.const import DOMAIN
-from custom_components.lametric_hass_local.repairs import (
+from custom_components.lametric_local_extended.const import DOMAIN
+from custom_components.lametric_local_extended.repairs import (
     ChooseEffectsFlow,
     HostUnreachableRepairFlow,
     InvalidApiKeyRepairFlow,

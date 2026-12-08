@@ -3,12 +3,12 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from custom_components.lametric_hass_local import (
+from custom_components.lametric_local_extended import (
     async_setup,
     async_setup_entry,
     async_unload_entry,
 )
-from custom_components.lametric_hass_local.const import DOMAIN
+from custom_components.lametric_local_extended.const import DOMAIN
 
 
 def _make_hass() -> MagicMock:
@@ -32,7 +32,7 @@ def test_async_setup_returns_true() -> None:
     hass = _make_hass()
 
     with patch(
-        "custom_components.lametric_hass_local.async_setup_services"
+        "custom_components.lametric_local_extended.async_setup_services"
     ) as mock_services:
         result = asyncio.run(async_setup(hass, {}))
 
@@ -50,7 +50,7 @@ def test_async_setup_entry_returns_true(coordinator: MagicMock) -> None:
     coordinator.async_config_entry_first_refresh = AsyncMock()
 
     with patch(
-        "custom_components.lametric_hass_local.LaMetricCoordinator",
+        "custom_components.lametric_local_extended.LaMetricCoordinator",
         return_value=coordinator,
     ):
         result = asyncio.run(async_setup_entry(hass, entry))
@@ -65,7 +65,7 @@ def test_async_setup_entry_stores_coordinator(coordinator: MagicMock) -> None:
     coordinator.async_config_entry_first_refresh = AsyncMock()
 
     with patch(
-        "custom_components.lametric_hass_local.LaMetricCoordinator",
+        "custom_components.lametric_local_extended.LaMetricCoordinator",
         return_value=coordinator,
     ):
         asyncio.run(async_setup_entry(hass, entry))
@@ -75,14 +75,14 @@ def test_async_setup_entry_stores_coordinator(coordinator: MagicMock) -> None:
 
 def test_async_setup_entry_forwards_platforms(coordinator: MagicMock) -> None:
     """async_setup_entry forwards setup to all platforms."""
-    from custom_components.lametric_hass_local.const import PLATFORMS
+    from custom_components.lametric_local_extended.const import PLATFORMS
 
     hass = _make_hass()
     entry = MagicMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
 
     with patch(
-        "custom_components.lametric_hass_local.LaMetricCoordinator",
+        "custom_components.lametric_local_extended.LaMetricCoordinator",
         return_value=coordinator,
     ):
         asyncio.run(async_setup_entry(hass, entry))
@@ -103,7 +103,7 @@ def test_async_unload_entry_returns_true_on_success(
     entry = _make_config_entry(coordinator)
 
     with patch(
-        "custom_components.lametric_hass_local.notify_async_reload",
+        "custom_components.lametric_local_extended.notify_async_reload",
         new_callable=AsyncMock,
     ):
         result = asyncio.run(async_unload_entry(hass, entry))
@@ -119,7 +119,7 @@ def test_async_unload_entry_reloads_notify_on_success(
     entry = _make_config_entry(coordinator)
 
     with patch(
-        "custom_components.lametric_hass_local.notify_async_reload",
+        "custom_components.lametric_local_extended.notify_async_reload",
         new_callable=AsyncMock,
     ) as mock_reload:
         asyncio.run(async_unload_entry(hass, entry))
@@ -136,7 +136,7 @@ def test_async_unload_entry_skips_reload_on_failure(
     entry = _make_config_entry(coordinator)
 
     with patch(
-        "custom_components.lametric_hass_local.notify_async_reload",
+        "custom_components.lametric_local_extended.notify_async_reload",
         new_callable=AsyncMock,
     ) as mock_reload:
         result = asyncio.run(async_unload_entry(hass, entry))

@@ -1,9 +1,9 @@
 {
-    "domain": "lametric_hass_local",
-    "name": "LaMetric Local",
+    "domain": "lametric_local_extended",
+    "name": "LaMetric Local Extended",
     "after_dependencies": [],
     "codeowners": [
-        "@ElectroAttacks"
+        "@helgek"
     ],
     "config_flow": true,
     "dependencies": [],
@@ -15,12 +15,12 @@
             "registered_devices": true
         }
     ],
-    "documentation": "https://electroattacks.github.io/lametric-hass-local/",
+    "documentation": "https://github.com/helgek/lametric-hass-local-extended",
     "integration_type": "device",
     "iot_class": "local_polling",
-    "issue_tracker": "https://github.com/ElectroAttacks/lametric-hass-local/issues",
+    "issue_tracker": "https://github.com/helgek/lametric-hass-local-extended/issues",
     "loggers": [
-        "lametric_hass_local"
+        "lametric_local_extended"
     ],
     "quality_scale": "bronze",
     "requirements": [
@@ -34,7 +34,7 @@
             "deviceType": "urn:schemas-upnp-org:device:LaMetric:1"
         }
     ],
-    "version": "0.0.0",
+    "version": "1.0.0b1",
     "zeroconf": [
         {
             "type": "_lametric-api._tcp.local."

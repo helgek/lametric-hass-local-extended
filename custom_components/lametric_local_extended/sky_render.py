@@ -226,7 +226,7 @@ class SkyRenderer:
             ) from error
         self._socket = sock
         self._task = self._hass.async_create_background_task(
-            self._run(sock), "lametric_hass_local sky renderer"
+            self._run(sock), "lametric_local_extended sky renderer"
         )
 
     async def async_stop(self) -> None:

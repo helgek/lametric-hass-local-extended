@@ -4,7 +4,7 @@ import asyncio
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-from custom_components.lametric_hass_local.button import (
+from custom_components.lametric_local_extended.button import (
     BUTTONS,
     LaMetricButtonEntity,
 )
@@ -105,7 +105,10 @@ def test_setup_entry_adds_all_buttons(coordinator: MagicMock) -> None:
     import asyncio
     from unittest.mock import MagicMock
 
-    from custom_components.lametric_hass_local.button import BUTTONS, async_setup_entry
+    from custom_components.lametric_local_extended.button import (
+        BUTTONS,
+        async_setup_entry,
+    )
 
     config_entry = MagicMock()
     config_entry.runtime_data = coordinator

@@ -283,7 +283,7 @@ async def _facts(hass: HomeAssistant, parent: LaMetricCoordinator) -> list[str]:
         for key, value in sorted(info.items()):
             if isinstance(value, str | int | float | bool) and not _PRIVATE.search(key):
                 lines.append(f"- /api/v1/info `{key}`: {value}")
-    integration = await async_get_integration(hass, "lametric_hass_local")
+    integration = await async_get_integration(hass, "lametric_local_extended")
     lines += [
         f"- Integration: {integration.version}",
         f"- Home Assistant: {ha_version}",

@@ -20,7 +20,7 @@ from lametric import (
     StreamConfig,
 )
 
-from custom_components.lametric_hass_local.const import (
+from custom_components.lametric_local_extended.const import (
     CONF_STREAM_CLOCK,
     CONF_STREAM_CLOCK_COLOR,
     CONF_STREAM_CONFIG,
@@ -35,7 +35,7 @@ from custom_components.lametric_hass_local.const import (
     SERVICE_STOP_STREAM,
     SERVICE_UPDATE_STREAM_RENDERER,
 )
-from custom_components.lametric_hass_local.light import (
+from custom_components.lametric_local_extended.light import (
     LIGHTS,
     RENDERER_OPTIONS,
     START_RENDERER_SCHEMA,
@@ -50,7 +50,7 @@ from custom_components.lametric_hass_local.light import (
     _coerce_transition,
     async_setup_entry,
 )
-from custom_components.lametric_hass_local.sky_layout import parse_layout
+from custom_components.lametric_local_extended.sky_layout import parse_layout
 from tests.conftest import _build_device_state
 from tests.test_sky_layout import _layout
 
@@ -177,7 +177,7 @@ def test_async_setup_entry_cleans_up_stale_light_for_non_sky_devices() -> None:
     config_entry.runtime_data = coordinator
 
     with patch(
-        "custom_components.lametric_hass_local.light.async_cleanup_stale_entities"
+        "custom_components.lametric_local_extended.light.async_cleanup_stale_entities"
     ) as mock_cleanup:
         asyncio.run(async_setup_entry(MagicMock(), config_entry, MagicMock()))
 
@@ -194,7 +194,7 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
     platform = MagicMock()
 
     with patch(
-        "custom_components.lametric_hass_local.light.async_get_current_platform",
+        "custom_components.lametric_local_extended.light.async_get_current_platform",
         return_value=platform,
     ):
         asyncio.run(async_setup_entry(MagicMock(), config_entry, add_entities))
@@ -422,7 +422,9 @@ def _stream_entity(
 
 @contextmanager
 def _patched_renderer() -> Iterator[MagicMock]:
-    with patch("custom_components.lametric_hass_local.light.SkyRenderer") as renderer:
+    with patch(
+        "custom_components.lametric_local_extended.light.SkyRenderer"
+    ) as renderer:
         renderer.return_value.async_start = AsyncMock()
         yield renderer
 
@@ -656,7 +658,7 @@ def test_unreachable_device_stops_the_stream_again() -> None:
 def test_failed_renderer_start_stops_the_stream() -> None:
     entity, coordinator = _stream_entity()
     with patch(
-        "custom_components.lametric_hass_local.light.SkyRenderer",
+        "custom_components.lametric_local_extended.light.SkyRenderer",
         side_effect=ValueError("Invalid stream session ID"),
     ):
         with pytest.raises(ServiceValidationError, match="Invalid stream session"):
@@ -732,7 +734,7 @@ def test_send_stream_data_calls_device_and_updates_listeners() -> None:
 
 def test_send_stream_clock_renders_with_started_session() -> None:
     """Clock rendering changes only a valid frame for a known session."""
-    from custom_components.lametric_hass_local.sky_layout import parse_layout
+    from custom_components.lametric_local_extended.sky_layout import parse_layout
 
     coordinator = _build_sky_coordinator()
     coordinator.device.start_stream = AsyncMock(return_value="session-123")
@@ -786,7 +788,7 @@ def test_mask_rejects_pixel_mode_and_unknown_session() -> None:
 
 
 def test_mask_is_applied_before_clock() -> None:
-    from custom_components.lametric_hass_local.sky_layout import parse_layout
+    from custom_components.lametric_local_extended.sky_layout import parse_layout
 
     coordinator = _build_sky_coordinator()
     coordinator.device.start_stream = AsyncMock(return_value="session")
@@ -823,7 +825,7 @@ def test_mask_is_applied_before_clock() -> None:
 
 
 def test_saved_mask_defaults_override_and_none() -> None:
-    from custom_components.lametric_hass_local.sky_layout import parse_layout
+    from custom_components.lametric_local_extended.sky_layout import parse_layout
 
     coordinator = _build_sky_coordinator()
     coordinator.selected_mask_id = "saved"
@@ -872,7 +874,7 @@ def test_saved_mask_is_ignored_in_pixel_mode() -> None:
 
 
 def test_missing_saved_mask_does_not_send_unmasked_frame() -> None:
-    from custom_components.lametric_hass_local.sky_layout import parse_layout
+    from custom_components.lametric_local_extended.sky_layout import parse_layout
 
     coordinator = _build_sky_coordinator()
     coordinator.selected_mask_id = "missing"

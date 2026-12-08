@@ -9,7 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from lametric import LaMetricApiError
 from lametric.device_states import DeviceState
 
-from custom_components.lametric_hass_local.text import (
+from custom_components.lametric_local_extended.text import (
     TEXTS,
     LaMetricTextEntity,
     async_setup_entry,

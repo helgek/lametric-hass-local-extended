@@ -64,7 +64,7 @@ body:
     id: logs
     attributes:
       label: Relevant log output
-      description: Enable debug logging for `custom_components.lametric_hass_local` and paste the output here.
+      description: Enable debug logging for `custom_components.lametric_local_extended` and paste the output here.
       render: text
 
   - type: textarea

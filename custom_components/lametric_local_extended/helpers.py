@@ -144,7 +144,7 @@ def async_get_coordinator_by_device_id(
 
     config_entry: LaMetricConfigEntry
     for config_entry in hass.config_entries.async_loaded_entries(DOMAIN):
-        if config_entry.entry_id in device_entry.config_entries:
+        if device_entry.config_entry_id == config_entry.entry_id:
             return config_entry.runtime_data
 
     raise ValueError(f"No coordinator found for device ID: {device_id}")

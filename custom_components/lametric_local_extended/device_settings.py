@@ -110,7 +110,9 @@ NAMES = {
 
 
 # Where the web portal login is done (Configure of the integration)
-PORTAL_LOGIN_PATH = "Settings > Devices & services > LaMetric Local > Configure"
+PORTAL_LOGIN_PATH = (
+    "Settings > Devices & services > LaMetric Local Extended > Configure"
+)
 
 # Entities of earlier test builds: (domain, key)
 RETIRED = {

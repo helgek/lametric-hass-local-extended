@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 from lametric import DeviceModels
 from lametric.device_states import DeviceState
 
-from custom_components.lametric_hass_local.number import (
+from custom_components.lametric_local_extended.number import (
     NUMBERS,
     LaMetricNumberEntity,
 )
@@ -136,7 +136,7 @@ def test_setup_entry_adds_available_entities(coordinator: MagicMock) -> None:
     import asyncio
     from unittest.mock import MagicMock
 
-    from custom_components.lametric_hass_local.number import async_setup_entry
+    from custom_components.lametric_local_extended.number import async_setup_entry
 
     config_entry = MagicMock()
     config_entry.runtime_data = coordinator

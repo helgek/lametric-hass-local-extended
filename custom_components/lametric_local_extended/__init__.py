@@ -47,6 +47,7 @@ from .effect_entities import (
 from .helpers import device_by_identifier
 from .private_api import LaMetricPrivateApi
 from .services import async_setup_services
+from .takeover import async_take_over
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -66,6 +67,10 @@ async def async_setup_entry(
     hass: HomeAssistant, config_entry: LaMetricConfigEntry
 ) -> bool:
     """Initialize the coordinator and forward platform setup."""
+
+    # first start after "Take over from LaMetric Local": devices, entities
+    # and stored data of the old entry come over before anything is read
+    await async_take_over(hass, config_entry)
 
     coordinator = LaMetricCoordinator(hass, config_entry)
 
@@ -389,7 +394,7 @@ async def _async_setup_app_settings(
     config_entry.async_create_background_task(
         hass,
         _async_analyse_in_background(hass, config_entry, app_settings),
-        "lametric_hass_local settings analysis",
+        "lametric_local_extended settings analysis",
     )
     if selected:
         config_entry.async_on_unload(
@@ -399,7 +404,7 @@ async def _async_setup_app_settings(
         )
 
 
-ANALYSIS_NOTIFICATION = "lametric_hass_local_settings_analysis"
+ANALYSIS_NOTIFICATION = "lametric_local_extended_settings_analysis"
 
 
 def _app_name(app_settings: SkyAppSettingsCoordinator, package: str) -> str:
@@ -548,12 +553,10 @@ def _async_remove_deselected_effects(
             if domain == DOMAIN and ident.startswith(prefix) and "|" in ident
         }
         if effect_ids and not effect_ids & keep:
-            device_registry.async_update_device(
-                device.id, remove_config_entry_id=config_entry.entry_id
-            )
+            device_registry.async_remove_device(device.id)
 
 
-LOGIN_NOTIFICATION = "lametric_hass_local_portal_login"
+LOGIN_NOTIFICATION = "lametric_local_extended_portal_login"
 NO_EFFECTS_ISSUE = "no_effects_{entry_id}"
 
 

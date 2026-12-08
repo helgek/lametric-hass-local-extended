@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 from lametric.device_states import DeviceState
 
-from custom_components.lametric_hass_local.sensor import (
+from custom_components.lametric_local_extended.sensor import (
     SENSORS,
     LaMetricSensorEntity,
 )
@@ -50,7 +50,10 @@ def test_setup_entry_adds_sensor_entities(coordinator: MagicMock) -> None:
     import asyncio
     from unittest.mock import MagicMock
 
-    from custom_components.lametric_hass_local.sensor import SENSORS, async_setup_entry
+    from custom_components.lametric_local_extended.sensor import (
+        SENSORS,
+        async_setup_entry,
+    )
 
     config_entry = MagicMock()
     config_entry.runtime_data = coordinator

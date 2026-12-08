@@ -9,7 +9,7 @@ from lametric.device_states import (  # type: ignore[attr-defined]
     DeviceState,
 )
 
-from custom_components.lametric_hass_local.select import (
+from custom_components.lametric_local_extended.select import (
     SELECTS,
     LaMetricSelectEntity,
 )
@@ -86,14 +86,14 @@ def test_setup_entry_adds_entities(coordinator: MagicMock) -> None:
     import asyncio
     from unittest.mock import MagicMock, patch
 
-    from custom_components.lametric_hass_local.select import async_setup_entry
+    from custom_components.lametric_local_extended.select import async_setup_entry
 
     config_entry = MagicMock()
     config_entry.runtime_data = coordinator
 
     collected: list = []
     with patch(
-        "custom_components.lametric_hass_local.select.async_get_current_platform"
+        "custom_components.lametric_local_extended.select.async_get_current_platform"
     ):
         asyncio.run(async_setup_entry(MagicMock(), config_entry, collected.extend))  # type: ignore[arg-type]
     assert len(collected) >= 1
@@ -102,7 +102,9 @@ def test_setup_entry_adds_entities(coordinator: MagicMock) -> None:
 def test_stream_mask_select_offers_duplicate_names_and_none(
     coordinator: MagicMock,
 ) -> None:
-    from custom_components.lametric_hass_local.select import LaMetricStreamMaskSelect
+    from custom_components.lametric_local_extended.select import (
+        LaMetricStreamMaskSelect,
+    )
 
     coordinator.selected_mask_id = "2"
     coordinator.async_get_sky_masks = AsyncMock(
@@ -125,7 +127,7 @@ def test_set_screensaver_calls_set_display(coordinator: MagicMock) -> None:
 
     from lametric import ScreensaverModes
 
-    from custom_components.lametric_hass_local.select import (
+    from custom_components.lametric_local_extended.select import (
         SELECTS,
         LaMetricSelectEntity,
     )
@@ -151,7 +153,7 @@ def test_set_screensaver_raises_on_api_error(coordinator: MagicMock) -> None:
     from homeassistant.exceptions import HomeAssistantError
     from lametric import LaMetricApiError, ScreensaverModes
 
-    from custom_components.lametric_hass_local.select import (
+    from custom_components.lametric_local_extended.select import (
         SELECTS,
         LaMetricSelectEntity,
     )

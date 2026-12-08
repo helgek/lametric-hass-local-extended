@@ -5,13 +5,13 @@ import io
 import pytest
 from PIL import Image
 
-from custom_components.lametric_hass_local.sky_layout import (
+from custom_components.lametric_local_extended.sky_layout import (
     Grid,
     Panel,
     Point,
     SkyLayout,
 )
-from custom_components.lametric_hass_local.sky_mask import (
+from custom_components.lametric_local_extended.sky_mask import (
     _cell,
     _mask_areas,
     _transform,

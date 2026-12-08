@@ -6,16 +6,15 @@ from typing import Final
 
 from homeassistant.const import Platform
 
-DOMAIN: Final = "lametric_hass_local"
+DOMAIN: Final = "lametric_local_extended"
 
 # All platforms loaded by this integration. Add new platforms here and forward
 # their setup in __init__.py (async_setup_entry / async_unload_entry).
 PLATFORMS = [
     Platform.BINARY_SENSOR,  # SKY effect devices only
     Platform.BUTTON,
-    Platform.IMAGE,  # SKY only: picture of the panel layout
+    Platform.IMAGE,  # SKY only: panel layout, stream and style previews
     Platform.LIGHT,  # SKY only – guarded by device model check in light.py
-    Platform.IMAGE,  # SKY layout preview
     Platform.NUMBER,
     Platform.SCENE,
     Platform.SENSOR,

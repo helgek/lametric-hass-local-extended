@@ -17,7 +17,7 @@ from lametric.device_states import (  # type: ignore[attr-defined]
     IntRange,
 )
 
-from custom_components.lametric_hass_local.switch import (
+from custom_components.lametric_local_extended.switch import (
     SWITCHES,
     LaMetricSwitchEntity,
 )
@@ -156,7 +156,7 @@ def test_setup_entry_adds_available_switches(coordinator: MagicMock) -> None:
     import asyncio
     from unittest.mock import MagicMock
 
-    from custom_components.lametric_hass_local.switch import async_setup_entry
+    from custom_components.lametric_local_extended.switch import async_setup_entry
 
     config_entry = MagicMock()
     config_entry.runtime_data = coordinator
@@ -175,7 +175,7 @@ def test_setup_entry_cleans_up_stale_switches_excluding_unavailable_ones(
 
     from homeassistant.const import Platform
 
-    from custom_components.lametric_hass_local.switch import async_setup_entry
+    from custom_components.lametric_local_extended.switch import async_setup_entry
 
     coordinator.data.model = DeviceModels.SKY
     config_entry = MagicMock()
@@ -183,7 +183,7 @@ def test_setup_entry_cleans_up_stale_switches_excluding_unavailable_ones(
     serial = coordinator.data.serial_number
 
     with patch(
-        "custom_components.lametric_hass_local.switch.async_cleanup_stale_entities"
+        "custom_components.lametric_local_extended.switch.async_cleanup_stale_entities"
     ) as mock_cleanup:
         asyncio.run(async_setup_entry(MagicMock(), config_entry, MagicMock()))
 

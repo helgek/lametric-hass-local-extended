@@ -7,7 +7,7 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError
 from lametric import LaMetricApiError, LaMetricConnectionError
 
-from custom_components.lametric_hass_local.helpers import (
+from custom_components.lametric_local_extended.helpers import (
     async_get_coordinator_by_device_id,
     lametric_api_exception_handler,
 )
@@ -96,7 +96,7 @@ def test_get_coordinator_raises_when_device_not_found() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.helpers.dr.async_get",
+            "custom_components.lametric_local_extended.helpers.dr.async_get",
             return_value=device_registry,
         ),
         pytest.raises(ValueError, match="No device found"),
@@ -110,7 +110,7 @@ def test_get_coordinator_raises_when_no_matching_entry() -> None:
     device_registry = MagicMock()
 
     device_entry = MagicMock()
-    device_entry.config_entries = {"entry-abc"}
+    device_entry.config_entry_id = "entry-abc"
     device_registry.async_get.return_value = device_entry
 
     config_entry = MagicMock()
@@ -119,7 +119,7 @@ def test_get_coordinator_raises_when_no_matching_entry() -> None:
 
     with (
         patch(
-            "custom_components.lametric_hass_local.helpers.dr.async_get",
+            "custom_components.lametric_local_extended.helpers.dr.async_get",
             return_value=device_registry,
         ),
         pytest.raises(ValueError, match="No coordinator found"),
@@ -133,7 +133,7 @@ def test_get_coordinator_returns_runtime_data_on_match() -> None:
     device_registry = MagicMock()
 
     device_entry = MagicMock()
-    device_entry.config_entries = {"entry-abc"}
+    device_entry.config_entry_id = "entry-abc"
     device_registry.async_get.return_value = device_entry
 
     expected_coordinator = MagicMock()
@@ -143,7 +143,7 @@ def test_get_coordinator_returns_runtime_data_on_match() -> None:
     hass.config_entries.async_loaded_entries.return_value = iter([config_entry])
 
     with patch(
-        "custom_components.lametric_hass_local.helpers.dr.async_get",
+        "custom_components.lametric_local_extended.helpers.dr.async_get",
         return_value=device_registry,
     ):
         result = async_get_coordinator_by_device_id(hass, "device-123")

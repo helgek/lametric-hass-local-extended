@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 from awesomeversion import AwesomeVersion
 from lametric.device_states import DeviceSoftwareUpdate, DeviceState
 
-from custom_components.lametric_hass_local.update import LaMetricUpdate
+from custom_components.lametric_local_extended.update import LaMetricUpdate
 
 
 def test_installed_version_returns_os_version(
@@ -57,7 +57,7 @@ def test_setup_entry_skips_old_os_version() -> None:
 
     from awesomeversion import AwesomeVersion
 
-    from custom_components.lametric_hass_local.update import async_setup_entry
+    from custom_components.lametric_local_extended.update import async_setup_entry
     from tests.conftest import _build_device_state
 
     config_entry = MagicMock()
@@ -75,7 +75,7 @@ def test_setup_entry_adds_entity_for_current_os() -> None:
     import asyncio
     from unittest.mock import MagicMock
 
-    from custom_components.lametric_hass_local.update import async_setup_entry
+    from custom_components.lametric_local_extended.update import async_setup_entry
     from tests.conftest import _build_device_state
 
     config_entry = MagicMock()
@@ -95,7 +95,7 @@ def test_setup_entry_cleans_up_stale_entity_for_old_firmware(
     import asyncio
     from unittest.mock import patch
 
-    from custom_components.lametric_hass_local.update import async_setup_entry
+    from custom_components.lametric_local_extended.update import async_setup_entry
 
     coordinator.data = dc_replace(device_state, os_version=AwesomeVersion("2.2.0"))
     config_entry = MagicMock()
@@ -103,7 +103,7 @@ def test_setup_entry_cleans_up_stale_entity_for_old_firmware(
     add_entities = MagicMock()
 
     with patch(
-        "custom_components.lametric_hass_local.update.async_cleanup_stale_entities"
+        "custom_components.lametric_local_extended.update.async_cleanup_stale_entities"
     ) as mock_cleanup:
         asyncio.run(async_setup_entry(MagicMock(), config_entry, add_entities))
 
@@ -118,7 +118,7 @@ def test_setup_entry_adds_entity_for_supported_firmware(
     """Firmware at or above 2.3.0 should add the update entity."""
     import asyncio
 
-    from custom_components.lametric_hass_local.update import async_setup_entry
+    from custom_components.lametric_local_extended.update import async_setup_entry
 
     coordinator.data = dc_replace(device_state, os_version=AwesomeVersion("2.3.0"))
     config_entry = MagicMock()

@@ -436,6 +436,7 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Optional(CONF_ALL_EFFECTS, default=False): bool,
+                    vol.Optional(CONF_AREA): AreaSelector(),
                     vol.Optional(CONF_EFFECT_WIDGETS, default=[]): SelectSelector(
                         SelectSelectorConfig(
                             options=[
@@ -449,7 +450,6 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                             mode=SelectSelectorMode.LIST,
                         )
                     ),
-                    vol.Optional(CONF_AREA): AreaSelector(),
                 }
             ),
             description_placeholders={"name": self._entry_title},

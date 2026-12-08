@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0b4 (unreleased)
+## 1.0.0b5 (unreleased)
+
+- Setup: the area for all apps / effects comes right below "Choose all apps /
+  effects", above the list.
+
+## 1.0.0b4
 
 - A SKY is announced by DHCP, SSDP and Zeroconf at once and showed up
   twice under Discovered (once only as "lametric_local_extended"): it is

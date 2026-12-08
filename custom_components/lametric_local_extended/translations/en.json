@@ -33,8 +33,8 @@
                 "description": "Choose the SKY apps / effects you want to control from Home Assistant. Each one gets its own device with an Activate button and its settings (colours, speed, style and more). You can change this any time under Configure.",
                 "data": {
                     "all_effects": "Choose all apps / effects",
-                    "effect_widgets": "Apps / effects",
-                    "area": "Area of {name} and its apps / effects"
+                    "area": "Area of {name} and its apps / effects",
+                    "effect_widgets": "Apps / effects"
                 },
                 "data_description": {
                     "all_effects": "Every installed app / effect gets its device (the list below is then ignored).",

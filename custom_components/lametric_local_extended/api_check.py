@@ -221,8 +221,10 @@ async def _check_action(parent: LaMetricCoordinator) -> Check:
             f'PUT …/invoke_action {{"action_id": "{action}", "params": null}}',
             app_settings.api.invoke_action(package, widget, action),
         )
-        if isinstance(answer, dict) and isinstance(answer.get("flags"), list):
-            flags = answer["flags"]
+        # the flags come under "data" ({"action_response": 0, "data": {...}})
+        body = answer.get("data", answer) if isinstance(answer, dict) else None
+        flags = body.get("flags") if isinstance(body, dict) else None
+        if isinstance(flags, list):
             names = ", ".join(
                 str(f.get("name")) for f in flags[:3] if isinstance(f, dict)
             )

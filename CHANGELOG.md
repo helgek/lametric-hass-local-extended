@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0b9 (unreleased)
+## 1.0.0b10 (unreleased)
+
+- API check: the proof of the app action names the flags the app answered
+  with (they come under "data").
+
+## 1.0.0b9
 
 - Action `lametric_local_extended.check_api`: the API check of the Check API
   button, with the report also returned as response (for scripts and tools

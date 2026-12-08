@@ -123,3 +123,48 @@ async def test_image_entity_registers_and_renders_in_home_assistant(
     image = await entity.async_image()
     assert image is not None and image.startswith(b"\x89PNG")
     await platform.async_reset()
+
+
+def test_stream_preview_follows_the_streamed_frame() -> None:
+    from custom_components.lametric_local_extended.image import (
+        LaMetricStreamPreview,
+    )
+
+    coordinator = MagicMock()
+    coordinator.data.serial_number = "serial"
+    coordinator.data.wifi.mac = "11:22:33:44:55:66"
+    coordinator.data.bluetooth.mac = None
+    coordinator.async_get_sky_layout = AsyncMock(return_value=parse_layout(_layout()))
+    coordinator.streaming = False
+    hass = MagicMock()
+    drawn: list = []
+
+    async def draw(_function, _layout, rgb, *_args):
+        drawn.append(rgb)
+        return b"panels" if rgb is None else b"frame"
+
+    hass.async_add_executor_job = AsyncMock(side_effect=draw)
+    with patch(
+        "custom_components.lametric_local_extended.image.ImageEntity.__init__",
+        return_value=None,
+    ):
+        entity = LaMetricStreamPreview(hass, coordinator)
+    entity.hass = hass
+
+    async def run() -> None:
+        with patch.object(entity, "async_write_ha_state"):
+            await entity._async_tick()
+            assert await entity.async_image() == b"panels"
+            frame = bytes(3 * 4)
+            coordinator.streaming = True
+            coordinator.stream_frame = lambda: (frame, 2, 2, True)
+            await entity._async_tick()
+            assert await entity.async_image() == b"frame"
+            assert entity.extra_state_attributes == {"streaming": True}
+            await entity._async_tick()  # the same frame: not drawn again
+            assert len(drawn) == 2
+            coordinator.streaming = False
+            await entity._async_tick()
+            assert await entity.async_image() == b"panels"
+
+    asyncio.run(run())

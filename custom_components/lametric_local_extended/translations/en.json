@@ -175,6 +175,9 @@
                         }
                     }
                 }
+            },
+            "stream_preview": {
+                "name": "Stream preview"
             }
         },
         "light": {},

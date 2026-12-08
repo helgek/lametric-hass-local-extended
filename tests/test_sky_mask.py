@@ -126,3 +126,18 @@ def test_uneven_canvas_with_panels_turned_by_45_degrees() -> None:
     output = rasterize_mask(SVG, Grid(110, 74, panels), 45, 22)
     assert len(output) == 45 * 22
     assert output.count(0) > 0
+
+
+def test_stream_preview_draws_the_frame_on_the_panels() -> None:
+    from custom_components.lametric_local_extended.sky_mask import (
+        render_stream_preview,
+    )
+
+    panel = Panel("a", "t64", 0, (Point(0, 0), Point(24, 0), Point(0, 24)))
+    layout = SkyLayout(Grid(24, 24, (panel,)), Grid(24, 24, (panel,)), None)
+    red = bytes([255, 0, 0]) * (8 * 8)
+    image = Image.open(io.BytesIO(render_stream_preview(layout, red, 8, 8)))
+    assert _pixel(image, (16 + 40, 16 + 40))[:3] == (255, 0, 0)  # on the panel
+    assert _pixel(image, (16 + 600, 16 + 600))[3] == 0  # outside: transparent
+    dark = Image.open(io.BytesIO(render_stream_preview(layout, None, 0, 0)))
+    assert _pixel(dark, (16 + 40, 16 + 40))[:3] == (24, 24, 24)

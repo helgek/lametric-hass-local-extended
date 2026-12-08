@@ -334,3 +334,53 @@ def render_preview(layout: SkyLayout, svg: bytes | None) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+def render_stream_preview(
+    layout: SkyLayout,
+    rgb: bytes | None,
+    width: int,
+    height: int,
+    triangle: bool = True,
+) -> bytes:
+    """Draw a streamed frame on the SKY's panels, as a PNG.
+
+    The frame is stretched over the layout as the SKY does with "scale"
+    (the grid from its origin to its largest coordinates); without a frame
+    the panels are drawn dark.
+    """
+    grid = layout.triangle if triangle else layout.pixel
+    max_x = max(point.x for panel in grid.panels for point in panel.vertexes)
+    max_y = max(point.y for panel in grid.panels for point in panel.vertexes)
+    if max_x <= 0 or max_y <= 0:
+        raise ValueError("Layout has no drawable area")
+    padding = 16
+    scale = 608 / max(max_x, max_y)
+    inner = (max(1, math.ceil(max_x * scale)), max(1, math.ceil(max_y * scale)))
+    size = (inner[0] + 2 * padding, inner[1] + 2 * padding)
+    image = Image.new("RGBA", size)
+    shapes = Image.new("L", inner)
+    draw = ImageDraw.Draw(shapes)
+    polygons = [
+        [(point.x * scale, point.y * scale) for point in panel.vertexes]
+        for panel in grid.panels
+    ]
+    for polygon in polygons:
+        draw.polygon(polygon, fill=255)
+    if rgb is not None and len(rgb) == width * height * 3:
+        frame = Image.frombytes("RGB", (width, height), rgb).resize(
+            inner, Image.Resampling.BILINEAR
+        )
+    else:
+        frame = Image.new("RGB", inner, (24, 24, 24))
+    image.paste(frame, (padding, padding), shapes)
+    outline = ImageDraw.Draw(image)
+    for polygon in polygons:
+        outline.polygon(
+            [(x + padding, y + padding) for x, y in polygon],
+            outline=(70, 70, 70, 255),
+            width=2,
+        )
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()

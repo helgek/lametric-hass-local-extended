@@ -253,6 +253,7 @@ class SkyRenderer:
         # Guards everything the render thread reads that the HA loop can mutate:
         # the effect, fps, mask, clock overlay and layout.
         self._lock = threading.Lock()
+        self._last_frame: bytes | None = None
         self._hass = hass
         self._effect = effect
         self._host, self._port = host, port
@@ -351,6 +352,11 @@ class SkyRenderer:
         """Return the frame size in pixels."""
         return self._size
 
+    @property
+    def last_frame(self) -> bytes | None:
+        """The RGB888 data of the frame rendered last (for previews)."""
+        return self._last_frame
+
     def set_clock(
         self,
         clock: bool,
@@ -379,7 +385,9 @@ class SkyRenderer:
                 frame = ImageChops.multiply(frame, self._fading.level(now))
             if self._clock:
                 frame = self._apply_clock(frame, dt_util.now())
-            return frame.tobytes()
+            data = frame.tobytes()
+            self._last_frame = data
+            return data
 
     def _apply_clock(self, frame: Image.Image, now: datetime) -> Image.Image:
         assert self._layout is not None

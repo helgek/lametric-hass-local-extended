@@ -4,6 +4,7 @@ style previews."""
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.image import ImageEntity
@@ -11,6 +12,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 from lametric import DeviceModels, LaMetricApiError
 
@@ -24,7 +26,7 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .sky_layout import SkyLayout
-from .sky_mask import render_preview
+from .sky_mask import render_preview, render_stream_preview
 
 
 async def async_setup_entry(
@@ -35,16 +37,22 @@ async def async_setup_entry(
     """SKY: layout / stream preview, panel shape, style and GIF previews."""
     coordinator = config_entry.runtime_data
     unique_id = f"{coordinator.data.serial_number}-sky_preview"
+    stream_id = f"{coordinator.data.serial_number}-stream_preview"
     is_sky = coordinator.data.model == DeviceModels.SKY
     async_cleanup_stale_entities(
         hass,
         config_entry,
         Platform.IMAGE,
-        {unique_id} if is_sky else set(),
-        {unique_id},
+        {unique_id, stream_id} if is_sky else set(),
+        {unique_id, stream_id},
     )
     if is_sky:
-        async_add_entities([LaMetricSkyPreview(hass, coordinator)])
+        async_add_entities(
+            [
+                LaMetricSkyPreview(hass, coordinator),
+                LaMetricStreamPreview(hass, coordinator),
+            ]
+        )
     app_settings = coordinator.app_settings
     if app_settings is None or not effect_settings_enabled(config_entry):
         return
@@ -187,3 +195,80 @@ class LaMetricSkyPreview(LaMetricEntity, ImageEntity):
             self._set_image(preview)
             self.async_write_ha_state()
             return
+
+
+STREAM_PREVIEW_INTERVAL = timedelta(seconds=2)
+
+
+class LaMetricStreamPreview(LaMetricEntity, ImageEntity):
+    """What the SKY streams right now, drawn on its panels (every 2 s).
+
+    Shows frames of the stream renderer and frames sent with
+    send_stream_data; without a stream the panels are dark.
+    """
+
+    _attr_translation_key = "stream_preview"
+    _attr_content_type = "image/png"
+
+    def __init__(self, hass: HomeAssistant, coordinator: LaMetricCoordinator) -> None:
+        """No picture until the layout is known."""
+        LaMetricEntity.__init__(self, coordinator)
+        ImageEntity.__init__(self, hass)
+        self._attr_unique_id = f"{coordinator.data.serial_number}-stream_preview"
+        self._image: bytes | None = None
+        self._shown: object = False  # the frame data shown (None: dark panels)
+        self._busy = False
+
+    @property
+    def available(self) -> bool:
+        """Available once the panels could be drawn."""
+        return super().available and self._image is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Whether a stream is shown."""
+        return {"streaming": self._shown not in (None, False)}
+
+    async def async_image(self) -> bytes | None:
+        """The picture drawn last."""
+        return self._image
+
+    async def async_added_to_hass(self) -> None:
+        """Draw the panels, then follow the stream."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass, self._async_tick, STREAM_PREVIEW_INTERVAL
+            )
+        )
+        await self._async_tick()
+
+    async def _async_tick(self, _now: Any = None) -> None:
+        if self._busy:
+            return
+        source = self.coordinator.stream_frame if self.coordinator.streaming else None
+        frame = source() if source is not None else None
+        data = frame[0] if frame is not None else None
+        if data is self._shown or (data is None and self._shown is None):
+            return
+        self._busy = True
+        try:
+            layout = await self.coordinator.async_get_sky_layout()
+            if frame is not None:
+                rgb, width, height, triangle = frame
+                picture = await self.hass.async_add_executor_job(
+                    render_stream_preview, layout, rgb, width, height, triangle
+                )
+            else:
+                picture = await self.hass.async_add_executor_job(
+                    render_stream_preview, layout, None, 0, 0
+                )
+        except (HomeAssistantError, LaMetricApiError, ValueError) as error:
+            LOGGER.debug("Stream preview not drawn: %s", error)
+            return
+        finally:
+            self._busy = False
+        self._shown = data
+        self._image = picture
+        self._attr_image_last_updated = dt_util.utcnow()
+        self.async_write_ha_state()

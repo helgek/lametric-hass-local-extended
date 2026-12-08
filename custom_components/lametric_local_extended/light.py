@@ -696,6 +696,13 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         # Register first: the renderer may report that it stopped while starting.
         self._renderer = renderer
         self._renderer_effect_name = name
+        triangle = self._stream_render_mode == CanvasRenderMode.TRIANGLE
+
+        def _frame() -> tuple[bytes, int, int, bool] | None:
+            data = renderer.last_frame
+            return None if data is None else (data, *renderer.size, triangle)
+
+        self.coordinator.stream_frame = _frame
         self._renderer_follows_mask = follows_mask
         self._renderer_mask_id = self.coordinator.selected_mask_id
         try:
@@ -706,6 +713,20 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         except HomeAssistantError:
             self._renderer = None
             raise
+
+    def _remember_sent_frame(self, rgb_data: bytes) -> None:
+        """Keep a frame sent with send_stream_data for the stream preview."""
+        mode = self._stream_render_mode
+        if mode is None:
+            return
+        width, height = self._canvas_size(mode)
+        triangle = mode == CanvasRenderMode.TRIANGLE
+        if triangle and len(rgb_data) != width * height * 3:
+            width, height = width // 2, height // 2  # one value per canvas cell
+        if len(rgb_data) != width * height * 3:
+            return
+        sent = (rgb_data, width, height, triangle)
+        self.coordinator.stream_frame = lambda: sent
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -864,6 +885,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 session_id=session_id,
                 rgb888_data=rgb_data,
             )
+            self._remember_sent_frame(rgb_data)
         except Exception as error:
             try:
                 await self._async_stop_stream()

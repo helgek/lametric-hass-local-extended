@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from collections.abc import Callable
 from datetime import timedelta
 from time import monotonic
 from typing import TYPE_CHECKING, Any
@@ -96,6 +97,11 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
     def __init__(self, hass: HomeAssistant, config_entry: LaMetricConfigEntry) -> None:
         """Set up the LaMetric device client and coordinator."""
         self.stream_active = False
+        # the frame streamed last, for the stream preview: returns
+        # (rgb888 data, width, height, triangle mode) or None
+        self.stream_frame: Callable[[], tuple[bytes, int, int, bool] | None] | None = (
+            None
+        )
         self.device = LaMetricDevice(
             host=config_entry.data[CONF_HOST],
             api_key=config_entry.data[CONF_API_KEY],
@@ -280,6 +286,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 self.async_set_updated_data(self.data)
             return
         self.device.cached_stream_state = None
+        self.stream_frame = None
         await self.async_request_refresh()
 
     async def async_refresh_stream_state(self) -> None:

@@ -1,6 +1,15 @@
 # Changelog
 
-## 1.0.0b10 (unreleased)
+## 1.0.0b11 (unreleased)
+
+- From LaMetric Local (main, 8 Dec): the stream renderer runs on its own
+  thread (no stutter while Home Assistant is busy); renderer options
+  `motion` (waves) and `fading_pixels`, combinable with any effect.
+- New image "Stream preview": what the SKY streams right now (renderer or
+  send_stream_data), drawn on its panels every 2 seconds; dark panels
+  without a stream.
+
+## 1.0.0b10
 
 - API check: the proof of the app action names the flags the app answered
   with (they come under "data").

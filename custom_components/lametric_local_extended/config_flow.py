@@ -18,6 +18,7 @@ from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
+    AreaSelector,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -49,8 +50,19 @@ from lametric import (
 )
 from yarl import URL
 
-from .const import CONF_EFFECT_WIDGETS, DEVICES_URL, DOMAIN, LOGGER
-from .options_flow import LaMetricOptionsFlowHandler, effect_choices
+from .const import (
+    CONF_ALL_EFFECTS,
+    CONF_AREA,
+    CONF_EFFECT_WIDGETS,
+    DEVICES_URL,
+    DOMAIN,
+    LOGGER,
+)
+from .options_flow import (
+    LaMetricOptionsFlowHandler,
+    chosen_effects,
+    effect_choices,
+)
 from .takeover import CONF_TAKEOVER, takeover_candidates
 
 
@@ -397,17 +409,23 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """SKY: choose the effects that get their own device (can be changed later)."""
         if user_input is not None:
+            data = dict(self._entry_data)
+            if area := user_input.get(CONF_AREA):
+                data[CONF_AREA] = area  # given to the devices on the first start
             return self.async_create_entry(
                 title=self._entry_title,
-                data=self._entry_data,
+                data=data,
                 options={
-                    CONF_EFFECT_WIDGETS: list(user_input.get(CONF_EFFECT_WIDGETS) or [])
+                    CONF_EFFECT_WIDGETS: chosen_effects(
+                        user_input, list(self._effect_choices)
+                    )
                 },
             )
         return self.async_show_form(
             step_id="effects",
             data_schema=vol.Schema(
                 {
+                    vol.Optional(CONF_ALL_EFFECTS, default=False): bool,
                     vol.Optional(CONF_EFFECT_WIDGETS, default=[]): SelectSelector(
                         SelectSelectorConfig(
                             options=[
@@ -420,7 +438,8 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                             multiple=True,
                             mode=SelectSelectorMode.LIST,
                         )
-                    )
+                    ),
+                    vol.Optional(CONF_AREA): AreaSelector(),
                 }
             ),
             description_placeholders={"name": self._entry_title},

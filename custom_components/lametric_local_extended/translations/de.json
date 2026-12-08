@@ -31,7 +31,13 @@
                 "title": "Apps / Effekte von {name}",
                 "description": "Wähle die SKY-Apps / -Effekte, die du über Home Assistant steuern möchtest. Jede erhält ein eigenes Gerät mit Aktivieren-Taste und ihren Einstellungen (Farben, Geschwindigkeit, Stil und mehr). Das kannst du jederzeit unter Konfigurieren ändern.",
                 "data": {
-                    "effect_widgets": "Apps / Effekte"
+                    "all_effects": "Alle Apps / Effekte auswählen",
+                    "effect_widgets": "Apps / Effekte",
+                    "area": "Bereich von {name} und seinen Apps / Effekten"
+                },
+                "data_description": {
+                    "all_effects": "Jede installierte App / jeder Effekt bekommt ein Gerät (die Liste darunter wird dann ignoriert).",
+                    "area": "Optional: ordnet die SKY und alle gewählten Apps / Effekte auf einmal diesem Bereich zu. Einzelne Geräte lassen sich danach weiter ändern."
                 }
             },
             "user": {
@@ -57,6 +63,7 @@
                 "title": "Apps / Effekte",
                 "description": "Jede ausgewählte App / jeder ausgewählte Effekt erhält ein eigenes Gerät (verbunden über den SKY) mit Aktivieren-Taste, Aktiv-Sensor und ihren / seinen Einstellungen: Farben, Geschwindigkeit, Stil und mehr. Kopien einer App / eines Effekts werden einzeln aufgeführt. Home Assistant nutzt für die Einstellungen: {login}.",
                 "data": {
+                    "all_effects": "Alle Apps / Effekte auswählen",
                     "effect_widgets": "Apps / Effekte",
                     "icon_library": "LaMetric-Icon-Galerie durchsuchen (Uhr und GIFs)",
                     "portal_login": "Wie das Web-Portal des SKY anmelden (Taste am SKY drücken)",
@@ -65,7 +72,8 @@
                 "data_description": {
                     "portal_login": "Gibt Home Assistant dieselben Rechte wie das Web-Portal des SKY, z. B. um die Gerätefreigabe zu ändern. Nach dem Speichern auf Aufforderung eine Taste am SKY drücken.",
                     "portal_logout": "Home Assistant nutzt wieder den Geräte-API-Schlüssel: Die Gerätefreigabe ist dann nur lesbar und die Datenschutz-Einstellungen werden ausgeblendet.",
-                    "icon_library": "Fügt den Apps / Effekten Uhr und GIFs eine Icon-Suche hinzu: zehntausende Icons aus der LaMetric-Galerie, wie in der LaMetric-App. Lädt die Icon-Liste der Galerie vom LaMetric-Server (wöchentlich aktualisiert) und die Bilder der angezeigten Icons; alles andere bleibt lokal."
+                    "icon_library": "Fügt den Apps / Effekten Uhr und GIFs eine Icon-Suche hinzu: zehntausende Icons aus der LaMetric-Galerie, wie in der LaMetric-App. Lädt die Icon-Liste der Galerie vom LaMetric-Server (wöchentlich aktualisiert) und die Bilder der angezeigten Icons; alles andere bleibt lokal.",
+                    "all_effects": "Jede installierte App / jeder Effekt bekommt ein Gerät (die Liste darunter wird dann ignoriert)."
                 }
             },
             "login_password": {
@@ -121,7 +129,11 @@
                         "title": "Apps / Effekte von {name}",
                         "description": "Von {name} sind noch keine Apps / Effekte in Home Assistant. Wähle die Apps / Effekte, die du steuern möchtest: Jede erhält ein eigenes Gerät mit Aktivieren-Taste und ihren Einstellungen. Das kannst du später unter Konfigurieren ändern.",
                         "data": {
+                            "all_effects": "Alle Apps / Effekte auswählen",
                             "effect_widgets": "Apps / Effekte"
+                        },
+                        "data_description": {
+                            "all_effects": "Jede installierte App / jeder Effekt bekommt ein Gerät (die Liste darunter wird dann ignoriert)."
                         }
                     }
                 },

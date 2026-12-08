@@ -20,6 +20,7 @@ from homeassistant.helpers.selector import (
 from lametric import App, DeviceModels
 
 from .const import (
+    CONF_ALL_EFFECTS,
     CONF_EFFECT_WIDGETS,
     CONF_ICON_LIBRARY,
     CONF_PORTAL_KEY,
@@ -64,6 +65,13 @@ def effect_choices(apps: Mapping[str, App]) -> dict[str, str]:
     return choices
 
 
+def chosen_effects(user_input: Mapping[str, Any], choices: list[str]) -> list[str]:
+    """The chosen apps / effects: all of them with "Choose all"."""
+    if user_input.get(CONF_ALL_EFFECTS):
+        return list(choices)
+    return list(user_input.get(CONF_EFFECT_WIDGETS) or [])
+
+
 class LaMetricOptionsFlowHandler(OptionsFlow):
     """Choose the SKY effects; log in like the SKY's web portal."""
 
@@ -91,7 +99,9 @@ class LaMetricOptionsFlowHandler(OptionsFlow):
             }
             self._options = {
                 **options,
-                CONF_EFFECT_WIDGETS: user_input[CONF_EFFECT_WIDGETS],
+                CONF_EFFECT_WIDGETS: chosen_effects(
+                    user_input, list(effect_choices(coordinator.apps))
+                ),
                 CONF_ICON_LIBRARY: bool(user_input.get(CONF_ICON_LIBRARY)),
             }
             if user_input.get(PORTAL_LOGOUT):
@@ -119,6 +129,7 @@ class LaMetricOptionsFlowHandler(OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
+                    vol.Optional(CONF_ALL_EFFECTS, default=False): bool,
                     vol.Optional(CONF_EFFECT_WIDGETS, default=current): SelectSelector(
                         SelectSelectorConfig(
                             options=[

@@ -117,6 +117,9 @@ DEVICES_URL: Final = "https://developer.lametric.com/user/devices"
 
 # Effects (app widgets) that get their own settings device, as "package|widget".
 CONF_EFFECT_WIDGETS: Final = "effect_widgets"
+# setup: choose every app / effect; one area for the device and its apps / effects
+CONF_ALL_EFFECTS: Final = "all_effects"
+CONF_AREA: Final = "area"
 # Option of earlier test builds (built-in or analysed settings); dropped
 CONF_SETTINGS_SOURCE: Final = "settings_source"
 # Login of the SKY's web portal (button press on the SKY): full rights

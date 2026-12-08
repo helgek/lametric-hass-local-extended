@@ -16,6 +16,7 @@ from custom_components.lametric_local_extended.const import DOMAIN
 from custom_components.lametric_local_extended.takeover import (
     CONF_TAKEOVER,
     OLD_DOMAIN,
+    async_restore_removed,
     async_take_over,
     takeover_candidates,
 )
@@ -125,3 +126,52 @@ async def test_no_takeover_without_the_mark(hass: HomeAssistant) -> None:
     assert old.disabled_by is None
     light = er.async_get(hass).async_get("light.living_room_sky_light")
     assert light is not None and light.platform == OLD_DOMAIN
+
+
+async def test_restore_after_old_entry_was_deleted(hass: HomeAssistant) -> None:
+    """Entities of a deleted LaMetric Local entry give their ids back, once."""
+    old = _old_install(hass)
+    await hass.config_entries.async_remove(old.entry_id)
+    await hass.async_block_till_done()
+    entities = er.async_get(hass)
+    assert not entities.async_is_registered("light.living_room_sky_light")
+
+    new = MockConfigEntry(domain=DOMAIN, unique_id=SERIAL, title="SKY")
+    new.add_to_hass(hass)
+    light = entities.async_get_or_create(
+        "light",
+        DOMAIN,
+        f"{SERIAL}-sky_light",
+        suggested_object_id="sky",
+        config_entry=new,
+    )
+    assert light.entity_id == "light.sky"
+    stop = async_restore_removed(hass, new)
+    restored = entities.async_get("light.living_room_sky_light")
+    assert restored is not None
+    assert restored.unique_id == f"{SERIAL}-sky_light"
+    assert restored.name == "My SKY"
+    assert restored.icon == "mdi:star"
+    assert restored.options["light"] == {"x": 1}
+
+    # entities that appear later are restored too, with their disabled state
+    button = entities.async_get_or_create(
+        "button",
+        DOMAIN,
+        f"{SERIAL}-com.lametric.clock|w1-_title-delete",
+        suggested_object_id="sky_clock_delete",
+        config_entry=new,
+    )
+    await hass.async_block_till_done()
+    assert entities.async_get(button.entity_id) is None
+    later = entities.async_get("button.living_room_sky_clock_delete")
+    assert later is not None
+    assert later.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+    # once only: an id you change afterwards stays
+    entities.async_update_entity(
+        "light.living_room_sky_light", new_entity_id="light.my_choice"
+    )
+    stop()
+    async_restore_removed(hass, new)()
+    assert entities.async_is_registered("light.my_choice")

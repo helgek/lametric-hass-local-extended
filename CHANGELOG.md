@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0b2 (unreleased)
+
+- Deleted the LaMetric Local entry before setting up this integration? Home
+  Assistant remembers deleted entities for 30 days: each entity whose twin
+  from LaMetric Local is remembered gets its entity id, name, icon, area,
+  labels, aliases, options and enabled / hidden state back, once (also
+  entities that appear later). Automations, scripts and dashboards work again.
+- Setup: "Choose all apps / effects" (also under Configure and in the
+  repair), and one optional area for the SKY and all its apps / effects.
+
 ## 1.0.0b1 (unreleased)
 
 First version as **LaMetric Local Extended** (`lametric_local_extended`):

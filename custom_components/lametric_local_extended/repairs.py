@@ -25,12 +25,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_ALL_EFFECTS,
     CONF_EFFECT_WIDGETS,
     DOMAIN,
     ISSUE_HOST_UNREACHABLE,
     ISSUE_INVALID_API_KEY,
 )
-from .options_flow import effect_choices
+from .options_flow import chosen_effects, effect_choices
 
 
 class _HandoffRepairFlow(RepairsFlow):
@@ -146,13 +147,13 @@ class ChooseEffectsFlow(RepairsFlow):
             result = self.async_abort(reason="entry_gone")
             return result
         if user_input is not None:
+            runtime = getattr(entry, "runtime_data", None)
+            available = effect_choices(getattr(runtime, "apps", None) or {})
             self.hass.config_entries.async_update_entry(
                 entry,
                 options={
                     **entry.options,
-                    CONF_EFFECT_WIDGETS: list(
-                        user_input.get(CONF_EFFECT_WIDGETS) or []
-                    ),
+                    CONF_EFFECT_WIDGETS: chosen_effects(user_input, list(available)),
                 },
             )
             result = self.async_create_entry(data={})
@@ -163,6 +164,8 @@ class ChooseEffectsFlow(RepairsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
+                    vol.Optional(CONF_ALL_EFFECTS, default=False): bool,
+                    vol.Optional(CONF_ALL_EFFECTS, default=False): bool,
                     vol.Optional(CONF_EFFECT_WIDGETS, default=[]): SelectSelector(
                         SelectSelectorConfig(
                             options=[
@@ -174,7 +177,7 @@ class ChooseEffectsFlow(RepairsFlow):
                             multiple=True,
                             mode=SelectSelectorMode.LIST,
                         )
-                    )
+                    ),
                 }
             ),
             description_placeholders={"name": entry.title},

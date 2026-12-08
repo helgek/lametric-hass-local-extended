@@ -13,6 +13,13 @@ moves everything else over before anything is read from the device:
 - every entity gets the same entity id, name, icon, area, labels, aliases,
   options and enabled / hidden state as before, so automations, scripts,
   dashboards and the history keep working.
+
+If the old entry was deleted instead (its devices and entities went with it),
+Home Assistant still remembers the deleted entities for 30 days. Each entity
+of this integration whose twin from the old integration is remembered gets
+the twin's entity id, name, icon, area, labels, aliases, options and enabled /
+hidden state back, once (also entities that appear later, such as effect
+settings). Entity ids you change afterwards are kept.
 """
 
 from __future__ import annotations
@@ -26,10 +33,11 @@ from homeassistant.config_entries import (
     ConfigEntryDisabler,
     ConfigEntryState,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import Undefined
 
 from .const import DOMAIN, LOGGER
 
@@ -179,3 +187,109 @@ def _move_entities(hass: HomeAssistant, old_id: str, entry: ConfigEntry) -> int:
             registry.async_update_entity_options(old.entity_id, domain, options)
         moved += 1
     return moved
+
+
+_DERIVED = (er.RegistryEntryDisabler.CONFIG_ENTRY, er.RegistryEntryDisabler.DEVICE)
+
+
+@callback
+def restore_removed_entity(registry: er.EntityRegistry, entity_id: str) -> str | None:
+    """Give an entity the entity id and settings of its deleted old twin (once).
+
+    Returns the entity id it has afterwards, or None when nothing was restored.
+    """
+    entry = registry.async_get(entity_id)
+    if entry is None or entry.platform != DOMAIN:
+        return None
+    key = (entry.domain, OLD_DOMAIN, entry.unique_id)
+    old = registry.deleted_entities.get(key)
+    if old is None:
+        return None
+    target = entry.entity_id
+    if old.entity_id != target:
+        if registry.async_is_registered(old.entity_id):
+            return None  # taken by another entity for now: tried again later
+        registry.async_update_entity(target, new_entity_id=old.entity_id)
+        target = old.entity_id
+    changes: dict[str, Any] = {
+        "name": old.name,
+        "icon": old.icon,
+        "area_id": old.area_id,
+        "labels": set(old.labels),
+        "aliases": list(old.aliases),
+        "device_class": old.device_class,
+        "categories": dict(old.categories),
+    }
+    # Undefined: stored before Home Assistant remembered it
+    disabled_by: Any = old.disabled_by
+    hidden_by: Any = old.hidden_by
+    stored_options: Any = old.options
+    if disabled_by is not Undefined and disabled_by not in _DERIVED:
+        changes["disabled_by"] = disabled_by
+    if hidden_by is not Undefined:
+        changes["hidden_by"] = hidden_by
+    registry.async_update_entity(target, **changes)
+    if stored_options is not Undefined:
+        for domain, options in (stored_options or {}).items():
+            registry.async_update_entity_options(target, domain, dict(options))
+    # restored once: later changes of yours are not undone
+    registry.deleted_entities.pop(key, None)
+    registry.async_schedule_save()
+    return target
+
+
+@callback
+def async_restore_removed(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYPE:
+    """Restore entity ids from a deleted LaMetric Local entry; follow new entities.
+
+    Returns the function that stops following new entities.
+    """
+    registry = er.async_get(hass)
+    restored = [
+        (item.entity_id, new)
+        for item in list(er.async_entries_for_config_entry(registry, entry.entry_id))
+        if (new := restore_removed_entity(registry, item.entity_id))
+        and new != item.entity_id
+    ]
+    _report(hass, entry, restored)
+
+    @callback
+    def _created(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        if event.data["action"] != "create":
+            return
+        item = registry.async_get(event.data["entity_id"])
+        if item is None or item.config_entry_id != entry.entry_id:
+            return
+        new = restore_removed_entity(registry, item.entity_id)
+        if new and new != item.entity_id:
+            _report(hass, entry, [(item.entity_id, new)], notify=False)
+
+    return hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _created)
+
+
+def _report(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    restored: list[tuple[str, str]],
+    notify: bool = True,
+) -> None:
+    for new, old in restored:
+        LOGGER.info("Entity id %s is %s again (as in LaMetric Local)", new, old)
+    if not restored:
+        return
+    LOGGER.warning(
+        "%s: %s entities got their entity ids from LaMetric Local back",
+        entry.title,
+        len(restored),
+    )
+    if notify:
+        persistent_notification.async_create(
+            hass,
+            f"**{entry.title}**: {len(restored)} entities got back the entity ids "
+            "(and names, icons, areas, labels) they had in LaMetric Local, so "
+            "automations, scripts and dashboards that use them work again.\n\n"
+            "Areas of devices are not restored: set the device's area again "
+            "under Settings > Devices & services if it is missing.",
+            title="LaMetric Local Extended",
+            notification_id=f"{DOMAIN}_restore_{entry.entry_id}",
+        )

@@ -10,7 +10,8 @@
             "reconfigure_successful": "Reconfiguration was successful.",
             "unique_id_mismatch": "This host and API key belong to a different device than the one being reconfigured.",
             "unknown": "Unexpected error.",
-            "nothing_to_take_over": "There is no LaMetric Local device left to take over."
+            "nothing_to_take_over": "There is no LaMetric Local device left to take over.",
+            "already_in_progress": "This device is already being set up."
         },
         "error": {
             "cannot_connect": "Failed to connect.",

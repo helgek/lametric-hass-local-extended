@@ -127,8 +127,8 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         self.discovered_host = discovery_info.ip
         self.discovered_name = discovery_info.hostname
         self.discovered = True
-
-        return await self.async_step_manual()
+        self.context["title_placeholders"] = {"name": discovery_info.hostname}
+        return await self._async_step_discovered()
 
     async def async_step_ssdp(
         self, discovery_info: SsdpServiceInfo
@@ -165,7 +165,7 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
             discovery_info.upnp.get(ATTR_UPNP_FRIENDLY_NAME, "LaMetric TIME")
         )
 
-        return await self.async_step_manual()
+        return await self._async_step_discovered()
 
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
@@ -194,6 +194,16 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
             "._lametric-api._tcp.local."
         )
 
+        return await self._async_step_discovered()
+
+    async def _async_step_discovered(self) -> ConfigFlowResult:
+        """Continue a discovery, unless the device was found another way already.
+
+        A SKY is announced by DHCP, SSDP and Zeroconf at once: without this
+        check it showed up two or three times under Discovered.
+        """
+        if self.hass.config_entries.flow.async_has_matching_flow(self):
+            return self.async_abort(reason="already_in_progress")
         return await self.async_step_manual()
 
     async def async_step_user(

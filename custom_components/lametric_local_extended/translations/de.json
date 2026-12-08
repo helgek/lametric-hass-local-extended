@@ -10,7 +10,8 @@
             "reconfigure_successful": "Neukonfiguration erfolgreich.",
             "unique_id_mismatch": "Dieser Host und API-Schlüssel gehören zu einem anderen Gerät als dem, das gerade neu konfiguriert wird.",
             "unknown": "Unerwarteter Fehler.",
-            "nothing_to_take_over": "Es gibt kein Gerät in LaMetric Local mehr zum Übernehmen."
+            "nothing_to_take_over": "Es gibt kein Gerät in LaMetric Local mehr zum Übernehmen.",
+            "already_in_progress": "Dieses Gerät wird bereits eingerichtet."
         },
         "error": {
             "cannot_connect": "Verbindung fehlgeschlagen.",

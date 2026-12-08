@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0b3 (unreleased)
+## 1.0.0b4 (unreleased)
+
+- A SKY is announced by DHCP, SSDP and Zeroconf at once and showed up
+  twice under Discovered (once only as "lametric_local_extended"): it is
+  offered once now, with its name.
+
+## 1.0.0b3
 
 - Apps / effects follow the SKY's area: giving the SKY an area (also in the
   dialog Home Assistant shows after setup, where every device has its own

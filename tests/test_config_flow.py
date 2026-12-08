@@ -64,6 +64,9 @@ def _make_flow(*, source: str = "user") -> LaMetricConfigFlowHandler:
     flow.hass.config_entries.async_update_entry = MagicMock()
     flow.hass.config_entries.async_reload = MagicMock(return_value="reload-task")
     flow.hass.async_create_task = MagicMock()
+    flow.hass.config_entries.flow.async_has_matching_flow = MagicMock(
+        return_value=False
+    )
     object.__setattr__(flow, "context", {"source": source})
     return flow
 
@@ -720,3 +723,28 @@ def test_user_step_without_lametric_local_shows_the_form() -> None:
     ):
         result = asyncio.run(flow.async_step_user())
     assert result["step_id"] == "manual"
+
+
+def test_device_found_twice_is_offered_once() -> None:
+    """DHCP and Zeroconf announce the same SKY: only one discovery stays."""
+    flow = _make_flow()
+    cast(Any, flow)._async_abort_entries_match = MagicMock()
+    flow.hass.config_entries.flow.async_has_matching_flow = MagicMock(return_value=True)
+    result = cast(
+        dict[str, Any], asyncio.run(flow.async_step_zeroconf(_make_zeroconf_info()))
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_in_progress"
+
+
+def test_dhcp_discovery_has_a_name() -> None:
+    """A DHCP discovery shows the device's host name, not the domain."""
+    flow = _make_flow()
+    cast(Any, flow)._async_current_entries = MagicMock(return_value=[])
+    cast(Any, flow).async_step_manual = AsyncMock(return_value={"type": "form"})
+    asyncio.run(
+        flow.async_step_dhcp(
+            DhcpServiceInfo(ip="192.168.1.5", hostname="sky", macaddress="aabbccddeeff")
+        )
+    )
+    assert cast(dict[str, Any], flow.context)["title_placeholders"] == {"name": "sky"}

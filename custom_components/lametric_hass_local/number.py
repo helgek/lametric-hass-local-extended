@@ -16,6 +16,11 @@ from .coordinator import (
     LaMetricConfigEntry,
     LaMetricCoordinator,
 )
+from .device_settings import async_add_sacn_parts, device_setting_entities
+from .effect_entities import (
+    build_effect_entities,
+    effect_settings_enabled,
+)
 from .entity import LaMetricEntity
 from .helpers import lametric_api_exception_handler
 
@@ -74,6 +79,23 @@ async def async_setup_entry(
         for description in NUMBERS
         if description.available(coordinator.data)
     )
+
+    if not effect_settings_enabled(config_entry):
+        return
+
+    if coordinator.app_settings is not None:  # SKY: its settings page
+        async_add_entities(
+            device_setting_entities(coordinator, coordinator.app_settings, "number")
+        )
+        async_add_sacn_parts(
+            config_entry,
+            coordinator,
+            coordinator.app_settings,
+            "number",
+            async_add_entities,
+        )
+
+    async_add_entities(build_effect_entities(hass, config_entry, "number"))
 
 
 class LaMetricNumberEntity(LaMetricEntity, NumberEntity):

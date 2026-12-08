@@ -23,6 +23,13 @@
                     "api_key": "You can find this key under ({devices_url}).",
                     "host": "The local IP address of your LaMetric device on your network."
                 }
+            },
+            "effects": {
+                "title": "Apps / effects of {name}",
+                "description": "Choose the SKY apps / effects you want to control from Home Assistant. Each one gets its own device with an Activate button and its settings (colours, speed, style and more). You can change this any time under Configure.",
+                "data": {
+                    "effect_widgets": "Apps / effects"
+                }
             }
         }
     },
@@ -35,10 +42,10 @@
                 "name": "Dismiss current notification"
             },
             "next_app": {
-                "name": "Next app"
+                "name": "Next app / effect"
             },
             "previous_app": {
-                "name": "Previous app"
+                "name": "Previous app / effect"
             }
         },
         "light": {},
@@ -57,11 +64,29 @@
                     "auto": "Auto",
                     "manual": "Manual"
                 }
+            },
+            "mode": {
+                "name": "Device Mode",
+                "state": {
+                    "auto": "Auto-scroll",
+                    "manual": "Manual",
+                    "schedule": "Schedule",
+                    "kiosk": "Kiosk"
+                }
             }
         },
         "sensor": {
             "rssi": {
                 "name": "Wi-Fi signal strength"
+            },
+            "active_effect": {
+                "name": "Active app / effect (more info → Details)"
+            },
+            "effect_order": {
+                "name": "App / effect order"
+            },
+            "chosen_effects": {
+                "name": "Apps / effects in Home Assistant"
             }
         },
         "switch": {
@@ -206,6 +231,102 @@
                 }
             },
             "name": "Set screensaver"
+        },
+        "add_color": {
+            "name": "Add colour",
+            "description": "Append a colour to an app's / effect's colour list (only apps / effects that allow adding colours).",
+            "fields": {
+                "rgb_color": {
+                    "name": "Colour",
+                    "description": "Colour to add."
+                }
+            }
+        },
+        "remove_color": {
+            "name": "Remove colour",
+            "description": "Remove a colour from an app's / effect's colour list, by hex value or by position.",
+            "fields": {
+                "color": {
+                    "name": "Colour",
+                    "description": "Hex value of the colour to remove, e.g. #ff8800."
+                },
+                "position": {
+                    "name": "Position",
+                    "description": "Position in the list (1 = first), used if no colour is given."
+                }
+            }
+        },
+        "add_gif": {
+            "name": "Add GIF",
+            "description": "Add an 8x8 GIF or PNG to a SKY GIFs app / effect (max 25).",
+            "fields": {
+                "file": {
+                    "name": "File",
+                    "description": "Path of the image on the Home Assistant host (must be in an allowed directory)."
+                },
+                "url": {
+                    "name": "URL",
+                    "description": "Address to download the image from."
+                },
+                "name": {
+                    "name": "Name",
+                    "description": "Name shown in the LaMetric app."
+                },
+                "icon_id": {
+                    "name": "Gallery icon id",
+                    "description": "Id of an icon in the LaMetric icon gallery (\"#87\" in the icon library), instead of a file or URL. Needs the icon library switched on under Configure."
+                }
+            }
+        },
+        "remove_gif": {
+            "name": "Remove GIF",
+            "description": "Remove a GIF from a SKY GIFs app / effect.",
+            "fields": {
+                "name": {
+                    "name": "Name",
+                    "description": "Name of the GIF to remove."
+                },
+                "position": {
+                    "name": "Position",
+                    "description": "Position of the GIF to remove (1 = first)."
+                }
+            }
+        },
+        "set_clock_face_icon": {
+            "name": "Set clock face icon",
+            "description": "Use an 8x8 GIF or PNG as the icon of the SKY's custom clock face.",
+            "fields": {
+                "file": {
+                    "name": "File",
+                    "description": "Path of the image on the Home Assistant host (must be in an allowed directory)."
+                },
+                "url": {
+                    "name": "URL",
+                    "description": "Address to download the image from."
+                },
+                "name": {
+                    "name": "Name",
+                    "description": "Name shown for the icon."
+                },
+                "icon_id": {
+                    "name": "Gallery icon id",
+                    "description": "Id of an icon in the LaMetric icon gallery (\"#87\" in the icon library), instead of a file or URL. Needs the icon library switched on under Configure."
+                }
+            }
+        },
+        "find_icons": {
+            "name": "Find icons",
+            "description": "Search the LaMetric icon gallery (icon library switched on under Configure). Returns the matching icons with id, title and picture address, most popular first.",
+            "fields": {
+                "query": {
+                    "name": "Search",
+                    "description": "Words of the icon's title, or \"#87\" for an id. Empty: recently used icons, then the most popular."
+                },
+                "limit": {
+                    "name": "Most icons",
+                    "description": "How many icons to return (1-200)."
+                }
+            }
         }
     },
     "selector": {
@@ -279,6 +400,58 @@
                 "win2": "Win 2",
                 "wind": "Wind",
                 "wind_short": "Wind (short)"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Apps / effects",
+                "description": "Each selected app / effect gets its own device (connected via the SKY) with an Activate button, an Active sensor and its settings: colours, speed, style and more. Clones of an app / effect are listed separately. Home Assistant uses the SKY's {login} for the settings.",
+                "data": {
+                    "effect_widgets": "Apps / effects",
+                    "icon_library": "Search the LaMetric icon gallery (Clock and GIFs)",
+                    "portal_login": "Log in like the SKY's web portal (press a button on the SKY)",
+                    "portal_logout": "Log out of the web portal login (use the device API key again)"
+                },
+                "data_description": {
+                    "portal_login": "Gives Home Assistant the same rights as the SKY's web portal, e.g. to change Device Sharing. After saving, press any button on the SKY when asked.",
+                    "portal_logout": "Home Assistant goes back to the device API key: Device Sharing becomes read only and the Privacy settings are hidden.",
+                    "icon_library": "Adds an icon search to the Clock and GIFs apps / effects: tens of thousands of icons from the LaMetric gallery, as in the LaMetric app. Downloads the gallery's icon list from LaMetric's server (refreshed weekly) and the pictures of the icons shown; everything else stays local."
+                }
+            },
+            "login_password": {
+                "title": "Device password",
+                "description": "The SKY is protected by a password. Enter it to log in.",
+                "data": {
+                    "password": "Password"
+                }
+            }
+        },
+        "abort": {
+            "not_sky": "App / effect settings are only available for LaMetric SKY.",
+            "login_failed": "The SKY did not log Home Assistant in: {error}. Nothing was changed; try again."
+        },
+        "progress": {
+            "press_button": "Press any button on the SKY now (within {seconds} seconds)."
+        }
+    },
+    "issues": {
+        "no_effects": {
+            "title": "Choose the apps / effects of {name}",
+            "fix_flow": {
+                "step": {
+                    "init": {
+                        "title": "Apps / effects of {name}",
+                        "description": "No apps / effects of {name} are in Home Assistant yet. Choose the apps / effects you want to control: each one gets its own device with an Activate button and its settings. You can change this later under Configure.",
+                        "data": {
+                            "effect_widgets": "Apps / effects"
+                        }
+                    }
+                },
+                "abort": {
+                    "entry_gone": "The SKY is no longer set up."
+                }
             }
         }
     }

@@ -1,10 +1,10 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Ger\u00e4t ist bereits konfiguriert.",
-            "invalid_discovery_info": "Ung\u00fcltige Erkennungsinformationen erhalten.",
-            "link_local_address": "Link-lokale Adressen werden nicht unterst\u00fctzt.",
-            "link_local_not_supported": "Link-lokale Adressen werden nicht unterst\u00fctzt.",
+            "already_configured": "Gerät ist bereits konfiguriert.",
+            "invalid_discovery_info": "Ungültige Erkennungsinformationen erhalten.",
+            "link_local_address": "Link-lokale Adressen werden nicht unterstützt.",
+            "link_local_not_supported": "Link-lokale Adressen werden nicht unterstützt.",
             "missing_configuration": "Die LaMetric-Integration ist nicht konfiguriert. Bitte folge der Dokumentation zur Einrichtung.",
             "reauth_successful": "Erneute Authentifizierung erfolgreich.",
             "unknown": "Unerwarteter Fehler."
@@ -16,81 +16,41 @@
         "step": {
             "manual": {
                 "data": {
-                    "api_key": "API-Schl\u00fcssel",
+                    "api_key": "API-Schlüssel",
                     "host": "Host"
                 },
                 "data_description": {
-                    "api_key": "Den Schl\u00fcssel findest du unter ({devices_url}).",
-                    "host": "Die lokale IP-Adresse deines LaMetric-Ger\u00e4ts im Netzwerk."
+                    "api_key": "Den Schlüssel findest du unter ({devices_url}).",
+                    "host": "Die lokale IP-Adresse deines LaMetric-Geräts im Netzwerk."
                 }
-            }
-        }
-    },
-    "entity": {
-        "button": {
-            "dismiss_all_notifications": {
-                "name": "Alle Benachrichtigungen verwerfen"
             },
-            "dismiss_current_notification": {
-                "name": "Aktuelle Benachrichtigung verwerfen"
-            },
-            "next_app": {
-                "name": "N\u00e4chste App"
-            },
-            "previous_app": {
-                "name": "Vorherige App"
-            }
-        },
-        "light": {},
-        "number": {
-            "brightness": {
-                "name": "Helligkeit"
-            },
-            "volume": {
-                "name": "Lautst\u00e4rke"
-            }
-        },
-        "select": {
-            "brightness_mode": {
-                "name": "Helligkeitsmodus",
-                "state": {
-                    "auto": "Automatisch",
-                    "manual": "Manuell"
+            "effects": {
+                "title": "Apps / Effekte von {name}",
+                "description": "Wähle die SKY-Apps / -Effekte, die du über Home Assistant steuern möchtest. Jede erhält ein eigenes Gerät mit Aktivieren-Taste und ihren Einstellungen (Farben, Geschwindigkeit, Stil und mehr). Das kannst du jederzeit unter Konfigurieren ändern.",
+                "data": {
+                    "effect_widgets": "Apps / Effekte"
                 }
-            }
-        },
-        "sensor": {
-            "rssi": {
-                "name": "WLAN-Signalst\u00e4rke"
-            }
-        },
-        "switch": {
-            "bluetooth_active": {
-                "name": "Bluetooth"
-            },
-            "display_on": {
-                "name": "Display"
             }
         }
     },
     "services": {
         "activate_action": {
-            "description": "L\u00f6st eine Aktion an einem LaMetric-Widget aus.",
+            "description": "Löst eine Aktion an einem LaMetric-Widget aus.",
             "fields": {
                 "action_id": {
-                    "description": "Die auszul\u00f6sende Aktion (z. B. stopwatch.start).",
+                    "description": "Die auszulösende Aktion (z. B. stopwatch.start).",
                     "name": "Aktions-ID"
                 },
                 "action_parameters": {
-                    "description": "Optionale Parameter, die von der Aktion ben\u00f6tigt werden.",
+                    "description": "Optionale Parameter, die von der Aktion benötigt werden.",
                     "name": "Aktionsparameter"
                 },
                 "visible": {
-                    "description": "Widget nach dem Ausl\u00f6sen der Aktion in den Vordergrund bringen.",
+                    "description": "Widget nach dem Auslösen der Aktion in den Vordergrund bringen.",
                     "name": "Sichtbar"
                 }
             },
-            "name": "Aktion ausl\u00f6sen"
+            "name": "Aktion auslösen"
         },
         "send_stream_data": {
             "description": "Sendet einen RGB-Pixel-Datenframe an eine aktive Streaming-Sitzung.",
@@ -100,21 +60,21 @@
                     "name": "RGB-Daten"
                 },
                 "session_id": {
-                    "description": "Die Sitzungs-ID, die vom start_stream-Dienst zur\u00fcckgegeben wurde.",
+                    "description": "Die Sitzungs-ID, die vom start_stream-Dienst zurückgegeben wurde.",
                     "name": "Sitzungs-ID"
                 }
             },
             "name": "Stream-Daten senden"
         },
         "show_chart": {
-            "description": "Sendet eine Balkendiagramm-Benachrichtigung an ein LaMetric-Ger\u00e4t.",
+            "description": "Sendet eine Balkendiagramm-Benachrichtigung an ein LaMetric-Gerät.",
             "fields": {
                 "device_id": {
-                    "description": "Das LaMetric-Ger\u00e4t, an das die Benachrichtigung gesendet werden soll.",
-                    "name": "Ger\u00e4t"
+                    "description": "Das LaMetric-Gerät, an das die Benachrichtigung gesendet werden soll.",
+                    "name": "Gerät"
                 },
                 "cycles": {
-                    "description": "Anzahl der Wiederholungen der Benachrichtigung (0 f\u00fcr endlos).",
+                    "description": "Anzahl der Wiederholungen der Benachrichtigung (0 für endlos).",
                     "name": "Wiederholungen"
                 },
                 "data": {
@@ -126,8 +86,8 @@
                     "name": "Symboltyp"
                 },
                 "priority": {
-                    "description": "Priorit\u00e4tsstufe der Benachrichtigung.",
-                    "name": "Priorit\u00e4t"
+                    "description": "Prioritätsstufe der Benachrichtigung.",
+                    "name": "Priorität"
                 },
                 "sound": {
                     "description": "Ton, der mit der Benachrichtigung abgespielt wird.",
@@ -137,14 +97,14 @@
             "name": "Diagramm anzeigen"
         },
         "show_message": {
-            "description": "Sendet eine Textbenachrichtigung an ein LaMetric-Ger\u00e4t.",
+            "description": "Sendet eine Textbenachrichtigung an ein LaMetric-Gerät.",
             "fields": {
                 "device_id": {
-                    "description": "Das LaMetric-Ger\u00e4t, an das die Benachrichtigung gesendet werden soll.",
-                    "name": "Ger\u00e4t"
+                    "description": "Das LaMetric-Gerät, an das die Benachrichtigung gesendet werden soll.",
+                    "name": "Gerät"
                 },
                 "cycles": {
-                    "description": "Anzahl der Wiederholungen der Benachrichtigung (0 f\u00fcr endlos).",
+                    "description": "Anzahl der Wiederholungen der Benachrichtigung (0 für endlos).",
                     "name": "Wiederholungen"
                 },
                 "icon": {
@@ -156,12 +116,12 @@
                     "name": "Symboltyp"
                 },
                 "message": {
-                    "description": "Der Text, der auf dem Ger\u00e4t angezeigt werden soll.",
+                    "description": "Der Text, der auf dem Gerät angezeigt werden soll.",
                     "name": "Nachricht"
                 },
                 "priority": {
-                    "description": "Priorit\u00e4tsstufe der Benachrichtigung.",
-                    "name": "Priorit\u00e4t"
+                    "description": "Prioritätsstufe der Benachrichtigung.",
+                    "name": "Priorität"
                 },
                 "sound": {
                     "description": "Ton, der mit der Benachrichtigung abgespielt wird.",
@@ -171,26 +131,26 @@
             "name": "Nachricht anzeigen"
         },
         "start_stream": {
-            "description": "Startet eine Pixel-Streaming-Sitzung auf einem LaMetric SKY-Ger\u00e4t.",
+            "description": "Startet eine Pixel-Streaming-Sitzung auf einem LaMetric SKY-Gerät.",
             "fields": {
                 "config": {
-                    "description": "Canvas- und Rendereinstellungen f\u00fcr den Pixel-Stream.",
+                    "description": "Canvas- und Rendereinstellungen für den Pixel-Stream.",
                     "name": "Stream-Konfiguration"
                 }
             },
             "name": "Stream starten"
         },
         "stop_stream": {
-            "description": "Stoppt eine aktive Pixel-Streaming-Sitzung auf einem LaMetric SKY-Ger\u00e4t.",
+            "description": "Stoppt eine aktive Pixel-Streaming-Sitzung auf einem LaMetric SKY-Gerät.",
             "fields": {},
             "name": "Stream stoppen"
         },
         "set_screensaver": {
-            "description": "Aktiviert oder deaktiviert den Bildschirmschoner eines LaMetric-Ger\u00e4ts und konfiguriert den Aktivierungsmodus.",
+            "description": "Aktiviert oder deaktiviert den Bildschirmschoner eines LaMetric-Geräts und konfiguriert den Aktivierungsmodus.",
             "fields": {
                 "device_id": {
-                    "description": "Das zu konfigurierende LaMetric-Ger\u00e4t.",
-                    "name": "Ger\u00e4t"
+                    "description": "Das zu konfigurierende LaMetric-Gerät.",
+                    "name": "Gerät"
                 },
                 "enabled": {
                     "description": "Bildschirmschoner ein- oder ausschalten.",
@@ -201,11 +161,107 @@
                     "name": "Modus"
                 },
                 "mode_params": {
-                    "description": "Zeitfenster f\u00fcr den zeitbasierten Modus. Angabe als Zuordnung mit den Schl\u00fcsseln enabled, start_time und end_time.",
+                    "description": "Zeitfenster für den zeitbasierten Modus. Angabe als Zuordnung mit den Schlüsseln enabled, start_time und end_time.",
                     "name": "Modusparameter"
                 }
             },
             "name": "Bildschirmschoner einstellen"
+        },
+        "add_color": {
+            "name": "Farbe hinzufügen",
+            "description": "Fügt der Farbliste einer App / eines Effekts eine Farbe hinzu (nur Apps / Effekte, die weitere Farben erlauben).",
+            "fields": {
+                "rgb_color": {
+                    "name": "Farbe",
+                    "description": "Hinzuzufügende Farbe."
+                }
+            }
+        },
+        "remove_color": {
+            "name": "Farbe entfernen",
+            "description": "Entfernt eine Farbe aus der Farbliste einer App / eines Effekts, per Hex-Wert oder Position.",
+            "fields": {
+                "color": {
+                    "name": "Farbe",
+                    "description": "Hex-Wert der zu entfernenden Farbe, z. B. #ff8800."
+                },
+                "position": {
+                    "name": "Position",
+                    "description": "Position in der Liste (1 = erste), falls keine Farbe angegeben ist."
+                }
+            }
+        },
+        "add_gif": {
+            "name": "GIF hinzufügen",
+            "description": "Fügt einer SKY-GIFs-App / einem -Effekt ein 8x8-GIF oder -PNG hinzu (max. 25).",
+            "fields": {
+                "file": {
+                    "name": "Datei",
+                    "description": "Pfad des Bildes auf dem Home-Assistant-Host (muss in einem erlaubten Verzeichnis liegen)."
+                },
+                "url": {
+                    "name": "URL",
+                    "description": "Adresse, von der das Bild geladen wird."
+                },
+                "name": {
+                    "name": "Name",
+                    "description": "Name, der in der LaMetric-App angezeigt wird."
+                },
+                "icon_id": {
+                    "name": "Galerie-Icon-ID",
+                    "description": "ID eines Icons aus der LaMetric-Icon-Galerie (\"#87\" in der Icon-Bibliothek) statt einer Datei oder URL. Die Icon-Bibliothek muss unter Konfigurieren eingeschaltet sein."
+                }
+            }
+        },
+        "remove_gif": {
+            "name": "GIF entfernen",
+            "description": "Entfernt ein GIF aus einer SKY-GIFs-App / einem -Effekt.",
+            "fields": {
+                "name": {
+                    "name": "Name",
+                    "description": "Name des zu entfernenden GIFs."
+                },
+                "position": {
+                    "name": "Position",
+                    "description": "Position des zu entfernenden GIFs (1 = erstes)."
+                }
+            }
+        },
+        "set_clock_face_icon": {
+            "name": "Zifferblatt-Icon setzen",
+            "description": "Verwendet ein 8x8-GIF oder -PNG als Icon des eigenen Zifferblatts der SKY.",
+            "fields": {
+                "file": {
+                    "name": "Datei",
+                    "description": "Pfad des Bildes auf dem Home-Assistant-Host (muss in einem erlaubten Verzeichnis liegen)."
+                },
+                "url": {
+                    "name": "URL",
+                    "description": "Adresse, von der das Bild geladen wird."
+                },
+                "name": {
+                    "name": "Name",
+                    "description": "Angezeigter Name des Icons."
+                },
+                "icon_id": {
+                    "name": "Galerie-Icon-ID",
+                    "description": "ID eines Icons aus der LaMetric-Icon-Galerie (\"#87\" in der Icon-Bibliothek) statt einer Datei oder URL. Die Icon-Bibliothek muss unter Konfigurieren eingeschaltet sein."
+                }
+            }
+        },
+        "find_icons": {
+            "name": "Icons suchen",
+            "description": "Durchsucht die LaMetric-Icon-Galerie (Icon-Bibliothek unter Konfigurieren eingeschaltet). Liefert die passenden Icons mit ID, Titel und Bildadresse, beliebteste zuerst.",
+            "fields": {
+                "query": {
+                    "name": "Suche",
+                    "description": "Wörter aus dem Titel des Icons oder \"#87\" für eine ID. Leer: zuletzt genutzte Icons, dann die beliebtesten."
+                },
+                "limit": {
+                    "name": "Höchstens",
+                    "description": "Wie viele Icons geliefert werden (1-200)."
+                }
+            }
         }
     },
     "selector": {
@@ -264,7 +320,7 @@
                 "notification2": "Benachrichtigung 2",
                 "notification3": "Benachrichtigung 3",
                 "notification4": "Benachrichtigung 4",
-                "open_door": "T\u00fcr \u00f6ffnen",
+                "open_door": "Tür öffnen",
                 "positive1": "Positiv 1",
                 "positive2": "Positiv 2",
                 "positive3": "Positiv 3",
@@ -279,6 +335,58 @@
                 "win2": "Gewonnen 2",
                 "wind": "Wind",
                 "wind_short": "Wind (kurz)"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Apps / Effekte",
+                "description": "Jede ausgewählte App / jeder ausgewählte Effekt erhält ein eigenes Gerät (verbunden über den SKY) mit Aktivieren-Taste, Aktiv-Sensor und ihren / seinen Einstellungen: Farben, Geschwindigkeit, Stil und mehr. Kopien einer App / eines Effekts werden einzeln aufgeführt. Home Assistant nutzt für die Einstellungen: {login}.",
+                "data": {
+                    "effect_widgets": "Apps / Effekte",
+                    "icon_library": "LaMetric-Icon-Galerie durchsuchen (Uhr und GIFs)",
+                    "portal_login": "Wie das Web-Portal des SKY anmelden (Taste am SKY drücken)",
+                    "portal_logout": "Web-Portal-Anmeldung beenden (wieder den Geräte-API-Schlüssel nutzen)"
+                },
+                "data_description": {
+                    "portal_login": "Gibt Home Assistant dieselben Rechte wie das Web-Portal des SKY, z. B. um die Gerätefreigabe zu ändern. Nach dem Speichern auf Aufforderung eine Taste am SKY drücken.",
+                    "portal_logout": "Home Assistant nutzt wieder den Geräte-API-Schlüssel: Die Gerätefreigabe ist dann nur lesbar und die Datenschutz-Einstellungen werden ausgeblendet.",
+                    "icon_library": "Fügt den Apps / Effekten Uhr und GIFs eine Icon-Suche hinzu: zehntausende Icons aus der LaMetric-Galerie, wie in der LaMetric-App. Lädt die Icon-Liste der Galerie vom LaMetric-Server (wöchentlich aktualisiert) und die Bilder der angezeigten Icons; alles andere bleibt lokal."
+                }
+            },
+            "login_password": {
+                "title": "Gerätepasswort",
+                "description": "Der SKY ist mit einem Passwort geschützt. Gib es zum Anmelden ein.",
+                "data": {
+                    "password": "Passwort"
+                }
+            }
+        },
+        "abort": {
+            "not_sky": "App- / Effekt-Einstellungen gibt es nur für LaMetric SKY.",
+            "login_failed": "Der SKY hat Home Assistant nicht angemeldet: {error}. Es wurde nichts geändert; versuche es erneut."
+        },
+        "progress": {
+            "press_button": "Drücke jetzt eine Taste am SKY (innerhalb von {seconds} Sekunden)."
+        }
+    },
+    "issues": {
+        "no_effects": {
+            "title": "Apps / Effekte von {name} auswählen",
+            "fix_flow": {
+                "step": {
+                    "init": {
+                        "title": "Apps / Effekte von {name}",
+                        "description": "Von {name} sind noch keine Apps / Effekte in Home Assistant. Wähle die Apps / Effekte, die du steuern möchtest: Jede erhält ein eigenes Gerät mit Aktivieren-Taste und ihren Einstellungen. Das kannst du später unter Konfigurieren ändern.",
+                        "data": {
+                            "effect_widgets": "Apps / Effekte"
+                        }
+                    }
+                },
+                "abort": {
+                    "entry_gone": "Der SKY ist nicht mehr eingerichtet."
+                }
             }
         }
     }

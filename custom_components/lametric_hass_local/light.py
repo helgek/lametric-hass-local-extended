@@ -6,14 +6,21 @@ import math
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
-import voluptuous as vol
+try:
+    import probatio as vol
+except ImportError:  # Home Assistant before 2026.11
+    import voluptuous as vol
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
+    ATTR_EFFECT,
     LightEntity,
     LightEntityDescription,
+    LightEntityFeature,
 )
 from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import (
     AddConfigEntryEntitiesCallback,
     async_get_current_platform,
@@ -35,6 +42,12 @@ from .const import (
 from .coordinator import (
     LaMetricConfigEntry,
     LaMetricCoordinator,
+)
+from .effect_entities import (
+    build_effect_entities,
+    effect_devices,
+    effect_settings_enabled,
+    sky_effect_names,
 )
 from .entity import LaMetricEntity
 from .helpers import lametric_api_exception_handler
@@ -176,6 +189,15 @@ async def async_setup_entry(
         "_async_send_stream_data",
     )
 
+    if not effect_settings_enabled(config_entry):
+        return
+
+    async_add_entities(build_effect_entities(hass, config_entry, "light"))
+    async_add_entities(
+        EffectSkyLight(coordinator, LIGHTS[0], ref, device_info)
+        for ref, device_info in effect_devices(hass, config_entry)
+    )
+
 
 class LaMetricLightEntity(LaMetricEntity, LightEntity):
     """Light entity backed by LaMetric display state."""
@@ -191,6 +213,22 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self._attr_unique_id = f"{coordinator.data.serial_number}-{description.key}"
         self._attr_supported_color_modes = {ColorMode.BRIGHTNESS}
         self._attr_color_mode = ColorMode.BRIGHTNESS
+        self._attr_supported_features = LightEntityFeature.EFFECT
+
+    def _effects(self) -> dict[str, str]:
+        """``{"package|widget": name}`` of all effects, in display order."""
+        return sky_effect_names(self.coordinator)
+
+    @property
+    def effect_list(self) -> list[str]:
+        """Effects installed on the SKY (shown as names)."""
+        return list(self._effects().values())
+
+    @property
+    def effect(self) -> str | None:
+        """The effect on screen."""
+        visible = self.coordinator.visible_ref()
+        return self._effects().get(visible) if visible else None
 
     def _brightness_scale(self) -> tuple[int, int]:
         """Return the brightness range currently enforced by the device."""
@@ -237,15 +275,32 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
 
     @lametric_api_exception_handler
     async def async_turn_on(self, /, **kwargs: Any) -> None:
-        """Turn the display light on and optionally set brightness."""
+        """Turn the display light on, optionally set brightness and effect."""
         brightness = kwargs.get(ATTR_BRIGHTNESS)
+        effect = kwargs.get(ATTR_EFFECT)
+        ref = None
+        if effect is not None:
+            ref = next(
+                (r for r, name in self._effects().items() if name == effect), None
+            )
+            if ref is None:
+                raise ServiceValidationError(f"Unknown SKY app / effect: {effect}")
 
         if brightness is not None:
             brightness = math.ceil(
                 brightness_to_value(self._brightness_scale(), brightness)
             )
 
-        await self.coordinator.device.set_display(on=True, brightness=brightness)
+        if ref is None or brightness is not None or not self.is_on:
+            await self.coordinator.device.set_display(on=True, brightness=brightness)
+        if ref is not None:
+            package, _, widget = ref.partition("|")
+            # SKY on and DMX off
+            await self.coordinator.async_prepare_show()
+            await self.coordinator.device.activate_widget(
+                app_id=package, widget_id=widget
+            )
+            self.coordinator.invalidate_apps()
 
         await self.coordinator.async_request_refresh()
 
@@ -268,6 +323,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
     )
     async def _async_start_stream(self, config: StreamConfig) -> dict[str, Any]:
         """Start a pixel-streaming session (SKY only)."""
+        await self.coordinator.async_ensure_on()
         session_id = await self.coordinator.device.start_stream(stream_config=config)
 
         if session_id is None:
@@ -313,3 +369,30 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             session_id=session_id,
             rgb888_data=rgb_data,
         )
+
+
+class EffectSkyLight(LaMetricLightEntity):
+    """The SKY light (on/off, brightness) repeated on every effect device.
+
+    Controls the same SKY as the light on the SKY device itself, so the
+    SKY can be switched and dimmed from each effect's device page.
+    """
+
+    _attr_name = "SKY"
+
+    def __init__(
+        self,
+        coordinator: LaMetricCoordinator,
+        description: LightEntityDescription,
+        ref: str,
+        device_info: DeviceInfo,
+    ) -> None:
+        """Attach a copy of the SKY light to an effect device."""
+        super().__init__(coordinator, description)
+        self._attr_unique_id = f"{coordinator.data.serial_number}-{ref}-sky_light"
+        self._attr_device_info = device_info
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Stream details stay on the SKY device's own light."""
+        return {}

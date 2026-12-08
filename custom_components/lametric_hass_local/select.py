@@ -6,11 +6,15 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-import voluptuous as vol
+try:
+    import probatio as vol
+except ImportError:  # Home Assistant before 2026.11
+    import voluptuous as vol
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import (
     AddConfigEntryEntitiesCallback,
     async_get_current_platform,
@@ -18,6 +22,7 @@ from homeassistant.helpers.entity_platform import (
 from lametric import (
     BrightnessMode,
     DeviceModels,
+    DeviceModes,
     DeviceState,
     LaMetricApiError,
     LaMetricDevice,
@@ -33,6 +38,12 @@ from .const import (
     SERVICE_SET_SCREENSAVER,
 )
 from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
+from .device_settings import device_setting_entities
+from .effect_entities import (
+    build_effect_entities,
+    effect_devices,
+    effect_settings_enabled,
+)
 from .entity import LaMetricEntity
 from .helpers import lametric_api_exception_handler
 
@@ -57,6 +68,19 @@ SELECTS = [
         get_current=lambda state: state.display.brightness_mode.value,
         set_current=lambda device, option: device.set_display(
             brightness_mode=BrightnessMode(option)
+        ),
+    ),
+    LaMetricSelectEntityDescription(
+        icon="mdi:play-box-multiple",
+        key="mode",
+        translation_key="mode",
+        name="Device Mode",
+        options=[mode.value for mode in DeviceModes],
+        available=lambda state: state.mode is not None,
+        get_current=lambda state: state.mode.value,
+        # PUT /api/v2/device {"mode": ...}; lametric-py has no public setter yet
+        set_current=lambda device, option: device._handle_api_request(
+            "/api/v2/device", "PUT", {"mode": option}
         ),
     ),
 ]
@@ -91,6 +115,32 @@ async def async_setup_entry(
             vol.Optional(CONF_SCREENSAVER_MODE_PARAMS): dict,
         },
         "_async_set_screensaver",
+    )
+
+    if not effect_settings_enabled(config_entry):
+        return
+
+    if coordinator.app_settings is not None:  # SKY: its settings page
+        async_add_entities(
+            device_setting_entities(coordinator, coordinator.app_settings, "select")
+        )
+
+    async_add_entities(build_effect_entities(hass, config_entry, "select"))
+    mode = next(d for d in SELECTS if d.key == "mode")
+    async_add_entities(
+        EffectModeSelect(coordinator, mode, ref, info)
+        for ref, info in effect_devices(hass, config_entry)
+    )
+
+    platform.async_register_entity_service(
+        "set_clock_face_icon",
+        {
+            vol.Optional("file"): str,
+            vol.Optional("url"): str,
+            vol.Optional("name"): str,
+            vol.Optional("icon_id"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        },
+        "async_set_clock_face_icon",
     )
 
 
@@ -157,3 +207,19 @@ class LaMetricSelectEntity(LaMetricEntity, SelectEntity):
             ) from error
 
         await self.coordinator.async_request_refresh()
+
+
+class EffectModeSelect(LaMetricSelectEntity):
+    """The SKY's mode, repeated on every effect device (Controls)."""
+
+    def __init__(
+        self,
+        coordinator: LaMetricCoordinator,
+        description: LaMetricSelectEntityDescription,
+        ref: str,
+        device_info: DeviceInfo,
+    ) -> None:
+        """Attach a copy of the mode select to an effect device."""
+        super().__init__(coordinator, description)
+        self._attr_unique_id = f"{coordinator.data.serial_number}-{ref}-mode"
+        self._attr_device_info = device_info

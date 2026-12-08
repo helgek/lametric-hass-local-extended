@@ -13,6 +13,11 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from lametric import DeviceModels, DeviceState, LaMetricDevice
 
 from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
+from .device_settings import SkySacnSwitch, device_setting_entities
+from .effect_entities import (
+    build_effect_entities,
+    effect_settings_enabled,
+)
 from .entity import LaMetricEntity
 from .helpers import lametric_api_exception_handler
 
@@ -76,6 +81,16 @@ async def async_setup_entry(
         if description.available(coordinator.data)
     )
 
+    if not effect_settings_enabled(config_entry):
+        return
+
+    if coordinator.app_settings is not None:  # SKY: its settings page
+        async_add_entities(
+            device_setting_entities(coordinator, coordinator.app_settings, "switch")
+        )
+
+    async_add_entities(build_effect_entities(hass, config_entry, "switch"))
+
 
 class LaMetricSwitchEntity(LaMetricEntity, SwitchEntity):
     """Switch entity representing a controllable LaMetric device feature."""
@@ -119,3 +134,7 @@ class LaMetricSwitchEntity(LaMetricEntity, SwitchEntity):
         await self.entity_description.set_state(self.coordinator.device, False)
 
         await self.coordinator.async_request_refresh()
+
+
+# sACN on/off (named after the device's settings page)
+LaMetricDmxSwitch = SkySacnSwitch

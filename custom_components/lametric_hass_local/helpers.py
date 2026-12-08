@@ -104,8 +104,19 @@ def lametric_api_exception_handler[LaMetricEntityT: LaMetricEntity, **P, ReturnT
                 )
             except HomeAssistantError as error:
                 if isinstance(error.__cause__, LaMetricConnectionError):
-                    self.coordinator.last_update_success = False
-                    self.coordinator.async_update_listeners()
+                    lab = getattr(self.coordinator, "lab", None)
+                    if lab is not None and int(lab.get("tolerate_failures")) > 0:
+                        # a failed command is one missed answer like a failed
+                        # poll: let the next poll (with its tolerance) decide
+                        # instead of making every entity unavailable at once
+                        self.coordinator.config_entry.async_create_background_task(
+                            self.coordinator.hass,
+                            self.coordinator.async_request_refresh(),
+                            "lametric refresh after failed command",
+                        )
+                    else:
+                        self.coordinator.last_update_success = False
+                        self.coordinator.async_update_listeners()
 
                 raise
 
@@ -136,3 +147,19 @@ def async_get_coordinator_by_device_id(
             return config_entry.runtime_data
 
     raise ValueError(f"No coordinator found for device ID: {device_id}")
+
+
+def device_by_identifier(
+    hass: HomeAssistant, identifier: tuple[str, str], entry_id: str | None
+) -> dr.DeviceEntry | None:
+    """A device of this integration's config entry, by its identifier.
+
+    Identifiers are only unique per config entry in newer Home Assistant
+    versions; older ones only offer the global lookup.
+    """
+    registry = dr.async_get(hass)
+    lookup = getattr(registry, "async_get_device_by_identifier", None)
+    if entry_id is not None and lookup is not None:
+        device: dr.DeviceEntry | None = lookup(identifier, entry_id)
+        return device
+    return registry.async_get_device(identifiers={identifier})

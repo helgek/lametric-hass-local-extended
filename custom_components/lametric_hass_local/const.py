@@ -11,7 +11,9 @@ DOMAIN: Final = "lametric_hass_local"
 # All platforms loaded by this integration. Add new platforms here and forward
 # their setup in __init__.py (async_setup_entry / async_unload_entry).
 PLATFORMS = [
+    Platform.BINARY_SENSOR,  # SKY effect devices only
     Platform.BUTTON,
+    Platform.IMAGE,  # SKY only: picture of the panel layout
     Platform.LIGHT,  # SKY only – guarded by device model check in light.py
     Platform.NUMBER,
     Platform.SCENE,
@@ -19,6 +21,7 @@ PLATFORMS = [
     Platform.SELECT,
     Platform.SWITCH,
     Platform.TEXT,
+    Platform.TIME,  # SKY only: sleep mode times
     Platform.UPDATE,
 ]
 
@@ -62,3 +65,20 @@ SERVICE_STOP_STREAM: Final = "stop_stream"
 
 # URL shown to the user during manual setup so they can look up their API key.
 DEVICES_URL: Final = "https://developer.lametric.com/user/devices"
+
+
+# Effects (app widgets) that get their own settings device, as "package|widget".
+CONF_EFFECT_WIDGETS: Final = "effect_widgets"
+# Option of earlier test builds (built-in or analysed settings); dropped
+CONF_SETTINGS_SOURCE: Final = "settings_source"
+# Login of the SKY's web portal (button press on the SKY): full rights
+CONF_PORTAL_KEY: Final = "portal_key"
+CONF_PORTAL_PASSWORD: Final = "portal_password"
+# Search the LaMetric icon gallery (downloads its list from LaMetric's server)
+CONF_ICON_LIBRARY: Final = "icon_library"
+# Apps / effects whose Show icon library switch turned it on: their search
+# starts enabled
+CONF_ICON_LIBRARY_APPS: Final = "icon_library_apps"
+
+# How often the settings of the selected effects are re-read from the device.
+APP_SETTINGS_REFRESH_INTERVAL = timedelta(seconds=60)

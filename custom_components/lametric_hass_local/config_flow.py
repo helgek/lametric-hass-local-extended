@@ -4,13 +4,26 @@ from collections.abc import Mapping
 from ipaddress import ip_address
 from typing import Any, Self, cast, override
 
-import voluptuous as vol
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+try:
+    import probatio as vol
+except ImportError:  # Home Assistant before 2026.11
+    import voluptuous as vol
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_MAC
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -25,7 +38,9 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.util.network import is_link_local
 from lametric import (
     BuiltinSound,
+    DeviceModels,
     IconType,
+    LaMetricApiError,
     LaMetricConnectionError,
     LaMetricDevice,
     Notification,
@@ -36,7 +51,8 @@ from lametric import (
 )
 from yarl import URL
 
-from .const import DEVICES_URL, DOMAIN, LOGGER
+from .const import CONF_EFFECT_WIDGETS, DEVICES_URL, DOMAIN, LOGGER
+from .options_flow import LaMetricOptionsFlowHandler, effect_choices
 
 
 class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
@@ -47,6 +63,17 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
     discovered_host: str
     discovered_name: str
     discovered: bool = False
+    _entry_title: str = ""
+    _entry_data: dict[str, Any]
+    _effect_choices: dict[str, str]
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: ConfigEntry,
+    ) -> LaMetricOptionsFlowHandler:
+        """Options: SKY app-settings access and effect selection."""
+        return LaMetricOptionsFlowHandler()
 
     @override
     def is_matching(self, other_flow: Self) -> bool:
@@ -72,13 +99,16 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         for entry in self._async_current_entries():
             existing_mac = cast(str | None, entry.data.get(CONF_MAC))
             if existing_mac is not None and format_mac(existing_mac) == mac:
-                self.hass.config_entries.async_update_entry(
-                    entry, data=entry.data | {CONF_HOST: discovery_info.ip}
-                )
-
-                self.hass.async_create_task(
-                    self.hass.config_entries.async_reload(entry.entry_id)
-                )
+                # Reload only when the address really changed: the SKY asks
+                # for its address again after every restart and lease renewal,
+                # which used to reload the whole integration each time.
+                if entry.data.get(CONF_HOST) != discovery_info.ip:
+                    self.hass.config_entries.async_update_entry(
+                        entry, data=entry.data | {CONF_HOST: discovery_info.ip}
+                    )
+                    self.hass.async_create_task(
+                        self.hass.config_entries.async_reload(entry.entry_id)
+                    )
 
                 return self.async_abort(reason="already_configured")
 
@@ -269,11 +299,53 @@ class LaMetricConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                 data_updates={CONF_HOST: device.host, CONF_API_KEY: device.api_key},
             )
 
-        return self.async_create_entry(
-            title=state.name,
-            data={
-                CONF_API_KEY: device.api_key,
-                CONF_HOST: device.host,
-                CONF_MAC: state.wifi.mac,
-            },
+        self._entry_title = state.name
+        self._entry_data = {
+            CONF_API_KEY: device.api_key,
+            CONF_HOST: device.host,
+            CONF_MAC: state.wifi.mac,
+        }
+        if state.model == DeviceModels.SKY:
+            # a SKY's effects get their own devices: choose them right away
+            try:
+                self._effect_choices = effect_choices(await device.installed_apps)
+            except LaMetricApiError as error:
+                LOGGER.debug("Could not read the SKY's apps / effects: %s", error)
+                self._effect_choices = {}
+            if self._effect_choices:
+                return await self.async_step_effects()
+        return self.async_create_entry(title=state.name, data=self._entry_data)
+
+    async def async_step_effects(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """SKY: choose the effects that get their own device (can be changed later)."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title=self._entry_title,
+                data=self._entry_data,
+                options={
+                    CONF_EFFECT_WIDGETS: list(user_input.get(CONF_EFFECT_WIDGETS) or [])
+                },
+            )
+        return self.async_show_form(
+            step_id="effects",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_EFFECT_WIDGETS, default=[]): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=key, label=label)
+                                for key, label in sorted(
+                                    self._effect_choices.items(),
+                                    key=lambda item: item[1].lower(),
+                                )
+                            ],
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+            description_placeholders={"name": self._entry_title},
         )

@@ -5,26 +5,35 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
-import voluptuous as vol
+try:
+    import probatio as vol
+except ImportError:  # Home Assistant before 2026.11
+    import voluptuous as vol
 from homeassistant.components.scene import Scene as SceneEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import (
     AddConfigEntryEntitiesCallback,
     async_get_current_platform,
 )
+from lametric import DeviceModels
 from lametric.device_apps import App, Widget
 
+from .const import DOMAIN
 from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
 from .entity import LaMetricEntity
-from .helpers import lametric_api_exception_handler
+from .helpers import device_by_identifier, lametric_api_exception_handler
 
 ATTR_ACTION_ID = "action_id"  # Action to trigger on the widget
 ATTR_ACTION_PARAMETERS = "action_parameters"  # Optional action parameters
 ATTR_ACTION_VISIBLE = "visible"  # Bring widget to foreground on activation
 
 SERVICE_ACTIVATE_ACTION = "activate_action"
+
+# SKY scenes sort below the SKY's other controls on the device page
+SKY_SCENE_PREFIX = "Switch to "
 
 
 def _scene_unique_id(serial_number: str, app_id: str, widget_id: str) -> str:
@@ -42,6 +51,9 @@ async def async_setup_entry(
     coordinator = config_entry.runtime_data
     entity_registry = er.async_get(hass)
     tracked_entities: dict[str, LaMetricSceneEntity] = {}
+    is_sky = coordinator.data.model == DeviceModels.SKY
+    if is_sky:
+        _remove_sky_scenes_device(hass, coordinator)
 
     @callback
     def _async_sync_entities() -> None:
@@ -61,6 +73,7 @@ async def async_setup_entry(
                         coordinator=coordinator,
                         app=app,
                         widget_id=widget_id,
+                        prefix=SKY_SCENE_PREFIX if is_sky else "",
                     )
                     tracked_entities[unique_id] = entity
                     new_entities.append(entity)
@@ -92,6 +105,31 @@ async def async_setup_entry(
     )
 
 
+def _remove_sky_scenes_device(
+    hass: HomeAssistant, coordinator: LaMetricCoordinator
+) -> None:
+    """Remove the 'SKY Scenes' device that 4.1.0b23 created.
+
+    SKY scenes live on the SKY device again; their names start with
+    "Switch to" so they sort below the SKY's other controls. The scenes are linked back
+    to the SKY device first, so removing the old device keeps them.
+    """
+    devices = dr.async_get(hass)
+    serial = coordinator.data.serial_number
+    entry_id = coordinator.config_entry.entry_id if coordinator.config_entry else None
+    old = device_by_identifier(hass, (DOMAIN, f"{serial}-scenes"), entry_id)
+    if old is None:
+        return
+    sky = device_by_identifier(hass, (DOMAIN, serial), entry_id)
+    entities = er.async_get(hass)
+    for entry in er.async_entries_for_device(
+        entities, old.id, include_disabled_entities=True
+    ):
+        if sky is not None:
+            entities.async_update_entity(entry.entity_id, device_id=sky.id)
+    devices.async_remove_device(old.id)
+
+
 class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
     """Scene entity that targets one fixed app/widget pair."""
 
@@ -103,6 +141,7 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
         coordinator: LaMetricCoordinator,
         app: App,
         widget_id: str,
+        prefix: str = "",
     ) -> None:
         """Initialize metadata for a specific app/widget scene."""
 
@@ -113,7 +152,7 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
         self._attr_unique_id = _scene_unique_id(
             coordinator.data.serial_number, app.id, widget_id
         )
-        self._attr_name = app.title or app.id
+        self._attr_name = f"{prefix}{app.title or app.id}"
 
     @property
     def _app(self) -> App | None:
@@ -179,10 +218,12 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
         """Bring the widget to the foreground on the device."""
         app, _widget = self._require_widget()
 
+        await self.coordinator.async_prepare_show()
         await self.coordinator.device.activate_widget(
             app_id=app.id,
             widget_id=self._widget_id,
         )
+        self.coordinator.invalidate_apps()
         await self.coordinator.async_request_refresh()
 
     @lametric_api_exception_handler
@@ -213,6 +254,8 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
                 f"Action '{action_id}' requires parameter(s): {', '.join(missing)}"
             )
 
+        if visible:
+            await self.coordinator.async_prepare_show()
         await self.coordinator.device.activate_action(
             app_id=app.id,
             widget_id=self._widget_id,
@@ -220,4 +263,6 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
             action_parameters=action_parameters,
             visible=visible,
         )
+        if visible:
+            self.coordinator.invalidate_apps()
         await self.coordinator.async_request_refresh()

@@ -6,15 +6,31 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+try:
+    import probatio as vol
+except ImportError:  # Home Assistant before 2026.11
+    import voluptuous as vol
 from homeassistant.components.text import TextEntity, TextEntityDescription, TextMode
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.entity_platform import (
+    AddConfigEntryEntitiesCallback,
+    async_get_current_platform,
+)
 from lametric import DeviceState, LaMetricDevice
 
 from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
+from .device_settings import device_setting_entities
+from .effect_entities import build_effect_entities, effect_settings_enabled
 from .entity import LaMetricEntity
 from .helpers import lametric_api_exception_handler
+
+SERVICE_ADD_COLOR = "add_color"
+SERVICE_REMOVE_COLOR = "remove_color"
+CONF_RGB_COLOR = "rgb_color"
+CONF_COLOR = "color"
+CONF_POSITION = "position"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -65,6 +81,35 @@ async def async_setup_entry(
         )
         for description in TEXTS
         if description.available(coordinator.data)
+    )
+
+    if not effect_settings_enabled(config_entry):
+        return
+
+    if coordinator.app_settings is not None:  # SKY: its settings page
+        async_add_entities(
+            device_setting_entities(coordinator, coordinator.app_settings, "text")
+        )
+
+    async_add_entities(build_effect_entities(hass, config_entry, "text"))
+
+    platform = async_get_current_platform()
+    platform.async_register_entity_service(
+        SERVICE_ADD_COLOR,
+        {
+            vol.Required(CONF_RGB_COLOR): vol.All(
+                vol.ExactSequence((cv.byte, cv.byte, cv.byte)), vol.Coerce(list)
+            )
+        },
+        "async_add_color",
+    )
+    platform.async_register_entity_service(
+        SERVICE_REMOVE_COLOR,
+        {
+            vol.Optional(CONF_COLOR): cv.string,
+            vol.Optional(CONF_POSITION): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        },
+        "async_remove_color",
     )
 
 

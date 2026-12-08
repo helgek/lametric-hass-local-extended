@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-import voluptuous as vol
+try:
+    import probatio as vol
+except ImportError:  # Home Assistant before 2026.11
+    import voluptuous as vol
 from homeassistant.const import CONF_DEVICE_ID, CONF_ICON
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
     callback,
 )
 from homeassistant.exceptions import ServiceValidationError
@@ -28,6 +33,7 @@ from lametric import (
 from .const import (
     CONF_CYCLES,
     CONF_DATA,
+    CONF_ICON_LIBRARY,
     CONF_ICON_TYPE,
     CONF_MESSAGE,
     CONF_PRIORITY,
@@ -38,6 +44,18 @@ from .const import (
 )
 from .coordinator import LaMetricCoordinator
 from .helpers import async_get_coordinator_by_device_id, async_handle_lametric_call
+from .icon_library import icon_library
+
+SERVICE_FIND_ICONS = "find_icons"
+
+
+def icon_library_allowed(hass: HomeAssistant) -> bool:
+    """Whether a LaMetric entry has the icon library switched on."""
+    return any(
+        entry.options.get(CONF_ICON_LIBRARY)
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    )
+
 
 SERVICE_BASE_SCHEMA = vol.Schema(
     {
@@ -99,6 +117,42 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 )
             ],
         )
+
+    async def _async_service_find_icons(call: ServiceCall) -> ServiceResponse:
+        """Search the LaMetric icon gallery (icon library switched on)."""
+        if not icon_library_allowed(hass):
+            raise ServiceValidationError(
+                "Switch on 'Search the LaMetric icon gallery' under Configure first"
+            )
+        library = icon_library(hass)
+        await library.async_ensure_loaded()
+        if not library.ready:
+            raise ServiceValidationError(
+                f"The icon gallery is not available: {library.error or 'not loaded'}"
+            )
+        matches = await library.async_search(call.data["query"])
+        return {
+            "matches": len(matches),
+            "icons": [
+                {"id": i.id, "title": i.title, "label": i.label, "url": i.url}
+                for i in matches[: call.data["limit"]]
+            ],
+        }
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_FIND_ICONS,
+        _async_service_find_icons,
+        schema=vol.Schema(
+            {
+                vol.Required("query"): cv.string,
+                vol.Optional("limit", default=24): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=200)
+                ),
+            }
+        ),
+        supports_response=SupportsResponse.ONLY,
+    )
 
     hass.services.async_register(
         DOMAIN,

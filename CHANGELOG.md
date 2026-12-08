@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0b7 (unreleased)
+## 1.0.0b8 (unreleased)
+
+- Choosing another "Streaming mask" while the stream renderer runs now shows
+  it right away (before: only from the next stream start). A mask given to
+  the renderer explicitly stays.
+
+## 1.0.0b7
 
 - Stream renderer with clock failed with "Canvas does not align with the
   pixel layout" on SKYs whose stream canvas is no multiple of their pixel

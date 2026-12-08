@@ -999,3 +999,32 @@ def test_renderer_that_cannot_render_fails_the_start_with_a_message() -> None:
     assert entity._renderer is None
     coordinator.device.stop_stream.assert_awaited_once()
     assert coordinator.async_set_stream_active.await_args_list[-1] == call(False)
+
+
+def test_running_renderer_follows_a_new_mask_choice() -> None:
+    """Choosing another streaming mask changes the running renderer's mask."""
+    entity, coordinator = _stream_entity(width=48, height=48)
+    coordinator.selected_mask_id = "lines"
+    coordinator.async_get_sky_mask = AsyncMock(return_value=bytes(96 * 96))
+
+    async def run() -> None:
+        with (
+            _patched_renderer() as renderer,
+            patch.object(LaMetricLightEntity, "async_write_ha_state"),
+        ):
+            renderer.return_value.running = True
+            renderer.return_value.size = (96, 96)
+            await entity._async_start_stream(_triangle_config(), _renderer_options())
+            tasks: list = []
+            entity.hass.async_create_task = lambda coro, *_: tasks.append(coro)
+            coordinator.selected_mask_id = "glare"
+            entity._handle_coordinator_update()
+            assert len(tasks) == 1
+            await tasks[0]
+            renderer.return_value.set_mask.assert_called_once_with(bytes(96 * 96))
+            assert coordinator.async_get_sky_mask.await_args.args[0] == "glare"
+            # the same choice again changes nothing
+            entity._handle_coordinator_update()
+            assert len(tasks) == 1
+
+    asyncio.run(run())

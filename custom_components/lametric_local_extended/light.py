@@ -350,6 +350,10 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self._stream_render_mode: CanvasRenderMode | None = None
         self._renderer: SkyRenderer | None = None
         self._renderer_effect_name: str | None = None
+        # the renderer follows the "Streaming mask" select unless a mask was
+        # given to it explicitly; the selection it shows now
+        self._renderer_follows_mask = False
+        self._renderer_mask_id: str | None = None
 
     def _brightness_scale(self) -> tuple[int, int]:
         """Return the brightness range currently enforced by the device."""
@@ -582,6 +586,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         )
         return {
             "name": effect_name,
+            "follows_mask": mask is None,
             "effect": effect,
             "fps": fps,
             "clock": clock,
@@ -597,6 +602,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             raise ServiceValidationError("Stream canvas information is unavailable")
         prepared = dict(prepared)
         name = prepared.pop("name")
+        follows_mask = prepared.pop("follows_mask", False)
         try:
             renderer = SkyRenderer(
                 self.hass,
@@ -613,6 +619,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         # Register first: the renderer may report that it stopped while starting.
         self._renderer = renderer
         self._renderer_effect_name = name
+        self._renderer_follows_mask = follows_mask
+        self._renderer_mask_id = self.coordinator.selected_mask_id
         try:
             await renderer.async_start()
         except ValueError as error:
@@ -621,6 +629,41 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         except HomeAssistantError:
             self._renderer = None
             raise
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Also let a running renderer follow a new "Streaming mask" choice."""
+        super()._handle_coordinator_update()
+        renderer = self._renderer
+        selected = self.coordinator.selected_mask_id
+        if (
+            renderer is not None
+            and renderer.running
+            and self._renderer_follows_mask
+            and self._stream_render_mode == CanvasRenderMode.TRIANGLE
+            and selected != self._renderer_mask_id
+        ):
+            self._renderer_mask_id = selected
+            self.hass.async_create_task(
+                self._async_follow_mask(renderer, selected),
+                "lametric stream mask",
+            )
+
+    async def _async_follow_mask(
+        self, renderer: SkyRenderer, selected: str | None
+    ) -> None:
+        """Show the newly selected mask on the running renderer."""
+        try:
+            cells = await self._async_resolve_mask(
+                selected or STREAM_MASK_NONE,
+                self._stream_render_mode,
+                renderer.size,
+                use_selected=False,
+            )
+            if renderer is self._renderer and renderer.running:
+                renderer.set_mask(cells)
+        except (HomeAssistantError, ValueError) as error:
+            LOGGER.warning("Could not show the selected streaming mask: %s", error)
 
     @callback
     def _renderer_stopped(self) -> None:
@@ -698,6 +741,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         try:
             if mask is not None:
                 renderer.set_mask(cells)
+                self._renderer_follows_mask = False  # given explicitly
             if clock is not None or clock_color is not None:
                 renderer.set_clock(
                     renderer.clock if clock is None else clock, clock_color, layout

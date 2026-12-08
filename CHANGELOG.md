@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.0.0b2 (unreleased)
+## 1.0.0b3 (unreleased)
+
+- Apps / effects follow the SKY's area: giving the SKY an area (also in the
+  dialog Home Assistant shows after setup, where every device has its own
+  area field) moves its apps / effects without an area of their own along.
+  Apps / effects you put in another area stay there.
+
+## 1.0.0b2
 
 - Deleted the LaMetric Local entry before setting up this integration? Home
   Assistant remembers deleted entities for 30 days: each entity whose twin

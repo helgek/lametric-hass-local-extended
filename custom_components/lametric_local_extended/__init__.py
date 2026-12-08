@@ -47,7 +47,7 @@ from .effect_entities import (
 from .helpers import device_by_identifier
 from .private_api import LaMetricPrivateApi
 from .services import async_setup_services
-from .setup_area import async_apply_setup_area
+from .setup_area import async_apply_setup_area, async_follow_parent_area
 from .takeover import async_restore_removed, async_take_over
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -85,6 +85,8 @@ async def async_setup_entry(
 
     # the area chosen at setup, for the device and its apps / effects (once)
     config_entry.async_on_unload(async_apply_setup_area(hass, config_entry))
+    # apps / effects follow the SKY's area (unless put elsewhere)
+    config_entry.async_on_unload(async_follow_parent_area(hass, config_entry))
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
     async_remove_gone_effect_entities(hass, config_entry)
     # entity ids of a deleted LaMetric Local entry come back (once per entity)

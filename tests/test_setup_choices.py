@@ -16,6 +16,7 @@ from custom_components.lametric_local_extended.const import (
 from custom_components.lametric_local_extended.options_flow import chosen_effects
 from custom_components.lametric_local_extended.setup_area import (
     async_apply_setup_area,
+    async_follow_parent_area,
 )
 
 
@@ -54,3 +55,39 @@ async def test_setup_area_for_all_devices(hass: HomeAssistant) -> None:
     stop()
     # used once: a second start changes nothing
     async_apply_setup_area(hass, entry)()
+
+
+async def test_apps_follow_the_sky_area(hass: HomeAssistant) -> None:
+    """Apps / effects without an area (or the SKY's old one) move with it."""
+    areas = ar.async_get(hass)
+    living = areas.async_get_or_create("Living Room")
+    office = areas.async_get_or_create("Office")
+    kitchen = areas.async_get_or_create("Kitchen")
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "x"})
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    sky = devices.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "sky")}
+    )
+
+    def child(name: str) -> dr.DeviceEntry:
+        return devices.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, name)},
+            via_device_id=sky.id,
+        )
+
+    free, elsewhere = child("free"), child("elsewhere")
+    devices.async_update_device(elsewhere.id, area_id=kitchen.id)
+    stop = async_follow_parent_area(hass, entry)
+
+    devices.async_update_device(sky.id, area_id=living.id)
+    await hass.async_block_till_done()
+    assert devices.async_get(free.id).area_id == living.id
+    assert devices.async_get(elsewhere.id).area_id == kitchen.id
+
+    devices.async_update_device(sky.id, area_id=office.id)
+    await hass.async_block_till_done()
+    assert devices.async_get(free.id).area_id == office.id
+    assert devices.async_get(elsewhere.id).area_id == kitchen.id
+    stop()

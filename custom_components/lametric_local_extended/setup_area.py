@@ -1,4 +1,10 @@
-"""One area for a new device and its apps / effects, chosen at setup."""
+"""Areas of the SKY's apps / effects.
+
+- One area for a new device and its apps / effects, chosen at setup.
+- Apps / effects follow the SKY's area: give the SKY an area (also in the
+  dialog Home Assistant shows after setup) and its apps / effects without an
+  area of their own get it too. Apps / effects you put elsewhere stay there.
+"""
 
 from __future__ import annotations
 
@@ -47,3 +53,32 @@ def async_apply_setup_area(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_
             _set(registry.async_get(event.data["device_id"]))
 
     return hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _created)
+
+
+@callback
+def async_follow_parent_area(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYPE:
+    """Move the entry's child devices along when their parent's area changes.
+
+    A child follows when it has no area or had the parent's previous area.
+    Returns the function that stops following.
+    """
+    registry = dr.async_get(hass)
+
+    @callback
+    def _updated(event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        data = event.data
+        if data["action"] != "update" or "area_id" not in data["changes"]:
+            return
+        parent = registry.async_get(data["device_id"])
+        if parent is None or parent.config_entry_id != entry.entry_id:
+            return
+        before = data["changes"]["area_id"]
+        for child in dr.async_entries_for_config_entry(registry, entry.entry_id):
+            if (
+                child.via_device_id == parent.id
+                and child.area_id in (None, before)
+                and child.area_id != parent.area_id
+            ):
+                registry.async_update_device(child.id, area_id=parent.area_id)
+
+    return hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _updated)

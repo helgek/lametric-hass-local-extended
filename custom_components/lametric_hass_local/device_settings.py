@@ -1250,40 +1250,6 @@ class SkyLocalePart(_SkySettingEntity, SensorEntity):
 # Privacy ------------------------------------------------------------------------
 
 
-class SkyAutoUpdate(_SkySettingEntity, SwitchEntity):
-    """Automatic software updates."""
-
-    _attr_icon = "mdi:update"
-
-    def _config(self) -> dict[str, Any] | None:
-        auto = (self.coordinator.autoupdate or {}).get("auto_update")
-        return auto if isinstance(auto, dict) else None
-
-    @property
-    def available(self) -> bool:
-        """Once the update settings were read."""
-        return super().available and self._config() is not None
-
-    @property
-    def is_on(self) -> bool | None:
-        """Whether updates install automatically."""
-        config = self._config()
-        return None if config is None else bool(config.get("enabled"))
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """When updates are installed."""
-        return {"time": (self._config() or {}).get("time")}
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Install updates automatically."""
-        await self.coordinator.async_set_auto_update(True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Don't install updates automatically."""
-        await self.coordinator.async_set_auto_update(False)
-
-
 class SkyPrivacy(_SkySettingEntity, SwitchEntity):
     """Share Device Analytics / Share Crash Reports."""
 

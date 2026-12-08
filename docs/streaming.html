@@ -24,7 +24,9 @@
             <div class="section-label section-label-link section-label-active"><a href="streaming.html">Streaming (SKY)</a></div>
             <ul>
                 <li><a href="streaming.html#light-attributes">Light attributes</a></li>
+                <li><a href="streaming.html#sky-layout">Layout and masks</a></li>
                 <li><a href="streaming.html#start-stream">start_stream</a></li>
+                <li><a href="streaming.html#renderer">Background renderer</a></li>
                 <li><a href="streaming.html#send-frames">send_stream_data</a></li>
                 <li><a href="streaming.html#stop-stream">stop_stream</a></li>
                 <li><a href="streaming.html#lmsp">LMSP protocol</a></li>
@@ -82,17 +84,51 @@
 
                 <div class="warning">
                     <strong>SKY only</strong>
-                    All three services return an error when called on non-SKY devices. The Light entity is only
+                    The streaming services target the SKY Light entity, which is only
                     created for SKY models in the first place &#8212; see <a href="entities.html#light">Light
                         entity</a>.
                 </div>
             </section>
 
+            <section id="sky-layout">
+                <h2>Layout and masks</h2>
+                <p>Call <code>lametric_hass_local.get_sky_layout</code> for the target light and save the
+                    response. It contains <code>pixel</code> and <code>triangle</code> grids with
+                    <code>width</code>, <code>height</code> and panel polygons; <code>frame</code> is the
+                    optional pixel-grid content rectangle. Coordinates start at the upper left, with x increasing
+                    right and y increasing down. RGB frames are row-major.</p>
+                <p>Call <code>lametric_hass_local.get_sky_masks</code> to obtain the device's available
+                    <code>masks</code> as ID and name pairs. The private API must be paired and reachable.
+                    Mask artwork is loaded from the local SKY on demand, not bundled with the integration.
+                    Layouts and masks are cached temporarily and refreshed after five minutes.</p>
+                <p>The <strong>SKY layout preview</strong> image entity shows the layout and the selected
+                    streaming mask. The <strong>Streaming mask</strong> select offers the device's masks and
+                    <em>None</em>; this choice is stored per SKY. It does not change the device's app settings
+                    or start a stream, and applies to frames sent by this integration's
+                    <code>send_stream_data</code> service, not external UDP senders. The image is schematic,
+                    not a live feed: colors are illustrative and
+                    the actual streaming canvas can aggregate mask facets differently.</p>
+                <p>Use standard dashboard cards for the preview and selection:</p>
+                <pre><code>type: vertical-stack
+cards:
+  - type: picture-entity
+    entity: image.lametric_sky_layout_preview
+    show_state: false
+    fit_mode: contain
+  - type: entities
+    entities:
+      - select.lametric_streaming_mask</code></pre>
+                <p>Replace the entity IDs with those assigned to your device. If a selected mask cannot be
+                    loaded, the layout remains visible and the preview's <code>preview_status</code>
+                    attribute reports the problem. Without a layout the image is unavailable.</p>
+            </section>
+
             <!-- Light entity attributes -->
             <section id="light-attributes">
                 <h2>Light entity stream attributes</h2>
-                <p>The <a href="entities.html#light">Light entity</a> always exposes the current stream state
-                    and canvas dimensions as extra state attributes, updated on every coordinator poll:</p>
+                <p>The <a href="entities.html#light">Light entity</a> exposes stream status and canvas
+                    dimensions as extra state attributes. During a local stream the status follows the
+                    integration's active flag and the dimensions remain cached:</p>
 
                 <table>
                     <thead>
@@ -114,7 +150,7 @@
                         <tr>
                             <td><code>canvas_triangle</code></td>
                             <td>Object with <code>width</code> and <code>height</code> for triangle render mode
-                                (typically twice the pixel dimensions).</td>
+                                (which can differ from the pixel dimensions).</td>
                         </tr>
                     </tbody>
                 </table>
@@ -315,20 +351,134 @@ data:
             pixel_fill: 1.0
             fade_speed: 0.005
             pixel_base: 0.05</code></pre>
+
+                <h3 id="renderer">Background renderer</h3>
+                <p>Sending frames from an automation loop is limited by Home Assistant's service-call
+                    overhead (typically a few frames per second). Pass <code>renderer</code> to
+                    <code>start_stream</code> instead and the integration renders and sends frames itself at up
+                    to 30&nbsp;FPS until <code>stop_stream</code> is called. The renderer only does what it is
+                    told: it never reads entities or templates. Change its options at any time with
+                    <code>update_stream_renderer</code>; omitted options stay unchanged.</p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Option</th>
+                            <th>Type</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>effect</code></td>
+                            <td>string</td>
+                            <td>Start only. Currently <code>gradient</code>.</td>
+                        </tr>
+                        <tr>
+                            <td><code>colors</code></td>
+                            <td>list of <code>[R, G, B]</code></td>
+                            <td>Gradient: at least two stops, blended with a spline. New colors are approached
+                                smoothly over <code>transition</code> seconds. Required at start.</td>
+                        </tr>
+                        <tr>
+                            <td><code>gradient_angle</code></td>
+                            <td>number</td>
+                            <td>Gradient direction in degrees (0&#8211;360), default 0.</td>
+                        </tr>
+                        <tr>
+                            <td><code>transition</code></td>
+                            <td>number</td>
+                            <td>Seconds of the linear blend from the shown colors to changed colors (0&#8211;60), default
+                                0.4. A new change restarts the blend from what is shown at that moment.</td>
+                        </tr>
+                        <tr>
+                            <td><code>lift_brightness</code></td>
+                            <td>boolean</td>
+                            <td>Show dimmed colors brighter (strongest channel raised by an exponent of 0.5, at
+                                least to 45&nbsp;%), because the device's pixels look darker than a lamp. Default off.</td>
+                        </tr>
+                        <tr>
+                            <td><code>dynamics</code></td>
+                            <td>object or <code>null</code></td>
+                            <td>Plays a dynamic scene without any further updates: <code>palette</code> (at least
+                                two <code>[R, G, B]</code>) and <code>speed</code> (greater than 0, at most 1).
+                                Each color in <code>colors</code> is taken as the palette position its light began
+                                at and walks through the palette up to its end and back, with eased steps; black
+                                stays black. A step takes 8.8&nbsp;s divided by the speed. Colors sent while it
+                                runs become the new starting colors and restart the scene; <code>null</code> stops
+                                it. Useful for sources that do not report each step of such a scene, for example
+                                Philips Hue.</td>
+                        </tr>
+                        <tr>
+                            <td><code>fps</code></td>
+                            <td>integer</td>
+                            <td>Target frame rate, 1&#8211;30, default 30. Frames are dropped, not delayed, if the
+                                system cannot keep up.</td>
+                        </tr>
+                        <tr>
+                            <td><code>clock</code>, <code>clock_color</code>, <code>mask</code></td>
+                            <td>boolean, <code>[R, G, B]</code>, string</td>
+                            <td>Same behavior as for <code>send_stream_data</code>. Without <code>clock_color</code> the
+                                clock follows the brightness of the colors (45&#8211;100&nbsp;% white). A mask selected in the
+                                Streaming mask entity applies at start unless <code>mask</code> is given.</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p>The gradient applies independent fading pixels (smooth, pixel_fill=1, fade_speed=0.005,
+                    pixel_base=0.05). In triangle mode it renders at twice the reported width and height so
+                    individual facets can be masked. Frames exceeding the UDP datagram size limit are
+                    rejected.</p>
+
+                <div class="tip">
+                    <strong>Polling while the device streams</strong>
+                    While the device receives a stream, its HTTP API is too slow to answer in time. The
+                    integration therefore blocks all GET requests, including stream status, from
+                    <code>start_stream</code> until <code>stop_stream</code> or a render/send failure.
+                    This applies with and without a background renderer. Stream metadata, layout and
+                    masks are served from cache; uncached reads fail explicitly and require stopping the
+                    stream first. Load needed layout and mask data before starting. Display values such as
+                    brightness are refreshed after the stream ends. A failed frame terminates the renderer
+                    instead of retrying. UDP cannot detect every frame rejected or lost at the device.
+                    External streams are not detected by the local flag. Removing or reloading the
+                    integration stops its active stream.
+                </div>
+
+                <h3>Example: renderer with live updates</h3>
+                <pre><code>service: lametric_hass_local.start_stream
+target:
+  entity_id: light.lametric_sky_light
+data:
+  config:
+    canvas:
+      fill_type: scale
+      render_mode: triangle
+      post_process:
+        type: none
+  renderer:
+    effect: gradient
+    colors: [[255, 0, 0], [0, 0, 255]]
+    gradient_angle: 90
+    clock: true
+
+# later, e.g. from a state trigger:
+service: lametric_hass_local.update_stream_renderer
+target:
+  entity_id: light.lametric_sky_light
+data:
+  colors: "{{ colors }}"</code></pre>
             </section>
 
             <!-- send_stream_data -->
             <section id="send-frames">
                 <h2>send_stream_data</h2>
 
-                <p>Sends one RGB888 frame to an active LMSP stream session. The service fetches the current
-                    stream state itself on every call (to get the UDP port and validate the session), so you only
-                    need to supply the <code>session_id</code> and the pixel data.</p>
+                <p>Sends one RGB888 frame to an active LMSP stream session using cached stream metadata.
+                    Supply the <code>session_id</code> and the pixel data; no HTTP read is performed
+                    during a stream started by this integration.</p>
 
                 <div class="note">
-                    <strong>No HTTP call</strong>
-                    Unlike all other services, <code>send_stream_data</code> does <strong>not</strong> call an
-                    HTTP API endpoint. It sends a raw UDP datagram directly to the device's streaming port.
+                    <strong>Frame transport</strong>
+                    Frames are sent as UDP datagrams. Masks and clock overlays use cached layout and mask
+                    data. A render or send error ends the local stream and resumes polling.
                 </div>
 
                 <h3>Fields</h3>
@@ -357,8 +507,33 @@ data:
                                 must match <code>canvas_width &times; canvas_height</code> &#8212; read these from
                                 the Light entity's <a href="#light-attributes">stream attributes</a>.</td>
                         </tr>
+                        <tr>
+                            <td><code>mask</code></td>
+                            <td>no</td>
+                            <td>string</td>
+                            <td>Overrides the selected streaming mask with an ID from
+                                <code>get_sky_masks</code>; <code>-1</code> explicitly disables it for this
+                                frame. A selected mask is applied by default only in triangle mode. Explicit
+                                masks in pixel mode, invalid IDs and incompatible sessions fail.</td>
+                        </tr>
+                        <tr>
+                            <td><code>clock</code></td>
+                            <td>no</td>
+                            <td>boolean</td>
+                            <td>Draw the current time in the Home Assistant time zone over the frame, after
+                                applying the mask. Only incoming frames are rendered.</td>
+                        </tr>
+                        <tr>
+                            <td><code>clock_color</code></td>
+                            <td>no</td>
+                            <td><code>[R, G, B]</code></td>
+                            <td>Clock color, default white. Requires <code>clock</code> to be enabled.</td>
+                        </tr>
                     </tbody>
                 </table>
+                <p>Mask and clock rendering require a stream started by this integration, valid canvas
+                    dimensions and a complete frame. Restart the stream after an integration reload. The
+                    preview shows the selected mask, not per-frame overrides, even while pixel mode is active.</p>
 
                 <h3>Example</h3>
                 <pre><code>service: lametric_hass_local.send_stream_data

@@ -3,21 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, cast
+from typing import Any
 
-try:
-    import probatio as vol
-except ImportError:  # Home Assistant before 2026.11
-    import voluptuous as vol
+import probatio as vol
 from homeassistant.components.scene import Scene as SceneEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.entity_platform import (
-    AddConfigEntryEntitiesCallback,
-    async_get_current_platform,
-)
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.translation import async_get_translations
 from lametric import DeviceModels
 from lametric.device_apps import App, Widget
 
@@ -25,12 +20,7 @@ from .const import DOMAIN
 from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
 from .entity import LaMetricEntity
 from .helpers import device_by_identifier, lametric_api_exception_handler
-
-ATTR_ACTION_ID = "action_id"  # Action to trigger on the widget
-ATTR_ACTION_PARAMETERS = "action_parameters"  # Optional action parameters
-ATTR_ACTION_VISIBLE = "visible"  # Bring widget to foreground on activation
-
-SERVICE_ACTIVATE_ACTION = "activate_action"
+from .services import WidgetActionServices, _build_action_schema
 
 # SKY scenes sort below the SKY's other controls on the device page
 SKY_SCENE_PREFIX = "Switch to "
@@ -93,17 +83,6 @@ async def async_setup_entry(
 
     config_entry.async_on_unload(coordinator.async_add_listener(_async_sync_entities))
 
-    platform = async_get_current_platform()
-    platform.async_register_entity_service(
-        SERVICE_ACTIVATE_ACTION,
-        {
-            vol.Required(ATTR_ACTION_ID): str,
-            vol.Optional(ATTR_ACTION_PARAMETERS): dict,
-            vol.Optional(ATTR_ACTION_VISIBLE, default=True): bool,
-        },
-        "_async_activate_action",
-    )
-
 
 def _remove_sky_scenes_device(
     hass: HomeAssistant, coordinator: LaMetricCoordinator
@@ -111,8 +90,8 @@ def _remove_sky_scenes_device(
     """Remove the 'SKY Scenes' device that 4.1.0b23 created.
 
     SKY scenes live on the SKY device again; their names start with
-    "Switch to" so they sort below the SKY's other controls. The scenes are linked back
-    to the SKY device first, so removing the old device keeps them.
+    "Switch to" so they sort below the SKY's other controls. The scenes are
+    linked back to the SKY device first, so removing the old device keeps them.
     """
     devices = dr.async_get(hass)
     serial = coordinator.data.serial_number
@@ -154,10 +133,21 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
         )
         self._attr_name = f"{prefix}{app.title or app.id}"
 
+    async def async_added_to_hass(self) -> None:
+        """Register action services only after the scene has been added."""
+        await super().async_added_to_hass()
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language, "services", {DOMAIN}
+        )
+        services = WidgetActionServices(self, translations)
+        self.async_on_remove(services.async_remove)
+        self.async_on_remove(self.coordinator.async_add_listener(services.async_sync))
+        services.async_sync()
+
     @property
     def _app(self) -> App | None:
         """Return the current App object from the coordinator."""
-        return cast(App | None, self.coordinator.apps.get(self._app_id))
+        return self.coordinator.apps.get(self._app_id)
 
     @property
     def _widget(self) -> Widget | None:
@@ -187,30 +177,14 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
 
     @property  # pyright: ignore[reportIncompatibleMethodOverride]
     def extra_state_attributes(self) -> Mapping[str, Any] | None:
-        """Return visibility and available actions with their parameter signatures."""
+        """Return whether the widget is currently visible on the device.
+
+        The app's action definitions are deliberately not exposed here; they
+        are used to validate widget-action service calls and build their forms.
+        """
         widget = self._widget
-        app = self._app
-        actions: list[dict[str, dict[str, str]]] = []
 
-        if app is not None and app.actions:
-            for action_id, params in app.actions.items():
-                actions.append(
-                    {
-                        action_id: {
-                            name: (
-                                f"{param.data_type}*"
-                                if param.required
-                                else param.data_type
-                            )
-                            for name, param in params.items()
-                        }
-                    }
-                )
-
-        return {
-            "is_visible": False if widget is None else widget.visible,
-            "actions": actions,
-        }
+        return {"is_visible": False if widget is None else widget.visible}
 
     @lametric_api_exception_handler  # type: ignore[arg-type]
     # pyright: ignore[reportIncompatibleMethodOverride]
@@ -233,26 +207,25 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
         action_parameters: dict[str, Any] | None = None,
         visible: bool = True,
     ) -> None:
-        """Trigger a specific action on the widget (platform entity service)."""
+        """Trigger a bound widget action using its current parameter definition."""
         app, _widget = self._require_widget()
         actions = app.actions or {}
 
         if action_id not in actions:
             available = ", ".join(actions) or "none"
-            raise ValueError(
+            raise ServiceValidationError(
                 f"Action '{action_id}' is not available for app '{self._app_id}'. "
                 f"Available actions: {available}"
             )
 
-        missing = [
-            name
-            for name, param in actions[action_id].items()
-            if param.required and (action_parameters or {}).get(name) is None
-        ]
-        if missing:
-            raise ValueError(
-                f"Action '{action_id}' requires parameter(s): {', '.join(missing)}"
+        try:
+            action_parameters = _build_action_schema(actions[action_id])(
+                action_parameters or {}
             )
+        except (vol.Invalid, ValueError) as error:
+            raise ServiceValidationError(
+                f"Invalid parameters for action '{action_id}': {error}"
+            ) from error
 
         if visible:
             await self.coordinator.async_prepare_show()
@@ -260,7 +233,7 @@ class LaMetricSceneEntity(LaMetricEntity, SceneEntity):
             app_id=app.id,
             widget_id=self._widget_id,
             action_id=action_id,
-            action_parameters=action_parameters,
+            action_parameters=action_parameters or None,
             visible=visible,
         )
         if visible:

@@ -2,6 +2,9 @@
 
 name: CI & Release
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, master]
@@ -9,9 +12,6 @@ on:
     branches: [main]
   schedule:
     - cron: "0 0 * * *"
-
-permissions:
-  contents: read
 
 # ─── Stage 1: pre-commit ─────────────────────────────────────────────────────
 # JSON/YAML parsing+linting, Ruff, Mypy, Pytest.
@@ -115,7 +115,7 @@ jobs:
       # PSR's own `git push --tags` is what was hitting the tag ruleset.
       - name: Semantic Release
         id: release
-        uses: python-semantic-release/python-semantic-release@v10.6.2
+        uses: python-semantic-release/python-semantic-release@v10.7.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           commit: false

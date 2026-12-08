@@ -7,6 +7,8 @@
             "link_local_not_supported": "Link-local addresses are not supported.",
             "missing_configuration": "The LaMetric integration is not configured. Please follow the documentation to set it up.",
             "reauth_successful": "Re-authentication was successful.",
+            "reconfigure_successful": "Reconfiguration was successful.",
+            "unique_id_mismatch": "This host and API key belong to a different device than the one being reconfigured.",
             "unknown": "Unexpected error."
         },
         "error": {
@@ -33,6 +35,86 @@
             }
         }
     },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Apps / effects",
+                "description": "Each selected app / effect gets its own device (connected via the SKY) with an Activate button, an Active sensor and its settings: colours, speed, style and more. Clones of an app / effect are listed separately. Home Assistant uses the SKY's {login} for the settings.",
+                "data": {
+                    "effect_widgets": "Apps / effects",
+                    "icon_library": "Search the LaMetric icon gallery (Clock and GIFs)",
+                    "portal_login": "Log in like the SKY's web portal (press a button on the SKY)",
+                    "portal_logout": "Log out of the web portal login (use the device API key again)"
+                },
+                "data_description": {
+                    "portal_login": "Gives Home Assistant the same rights as the SKY's web portal, e.g. to change Device Sharing. After saving, press any button on the SKY when asked.",
+                    "portal_logout": "Home Assistant goes back to the device API key: Device Sharing becomes read only and the Privacy settings are hidden.",
+                    "icon_library": "Adds an icon search to the Clock and GIFs apps / effects: tens of thousands of icons from the LaMetric gallery, as in the LaMetric app. Downloads the gallery's icon list from LaMetric's server (refreshed weekly) and the pictures of the icons shown; everything else stays local."
+                }
+            },
+            "login_password": {
+                "title": "Device password",
+                "description": "The SKY is protected by a password. Enter it to log in.",
+                "data": {
+                    "password": "Password"
+                }
+            }
+        },
+        "abort": {
+            "not_sky": "App / effect settings are only available for LaMetric SKY.",
+            "login_failed": "The SKY did not log Home Assistant in: {error}. Nothing was changed; try again."
+        },
+        "progress": {
+            "press_button": "Press any button on the SKY now (within {seconds} seconds)."
+        }
+    },
+    "issues": {
+        "invalid_api_key": {
+            "title": "LaMetric device rejected the API key",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Re-authenticate the LaMetric device",
+                        "description": "The device no longer accepts the configured API key. Select **Submit** to re-enter it."
+                    }
+                },
+                "abort": {
+                    "reauth_started": "Re-authentication started."
+                }
+            }
+        },
+        "host_unreachable": {
+            "title": "LaMetric device is unreachable",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Update the LaMetric device's host",
+                        "description": "The device could not be reached at its configured host for a while - its IP address may have changed. Select **Submit** to update it."
+                    }
+                },
+                "abort": {
+                    "reconfigure_started": "Reconfiguration started."
+                }
+            }
+        },
+        "no_effects": {
+            "title": "Choose the apps / effects of {name}",
+            "fix_flow": {
+                "step": {
+                    "init": {
+                        "title": "Apps / effects of {name}",
+                        "description": "No apps / effects of {name} are in Home Assistant yet. Choose the apps / effects you want to control: each one gets its own device with an Activate button and its settings. You can change this later under Configure.",
+                        "data": {
+                            "effect_widgets": "Apps / effects"
+                        }
+                    }
+                },
+                "abort": {
+                    "entry_gone": "The SKY is no longer set up."
+                }
+            }
+        }
+    },
     "entity": {
         "button": {
             "dismiss_all_notifications": {
@@ -46,6 +128,24 @@
             },
             "previous_app": {
                 "name": "Previous app / effect"
+            }
+        },
+        "image": {
+            "sky_preview": {
+                "name": "SKY layout preview",
+                "state_attributes": {
+                    "selected_mask_id": {
+                        "name": "Selected mask ID"
+                    },
+                    "preview_status": {
+                        "name": "Preview status",
+                        "state": {
+                            "loading": "Loading",
+                            "layout_unavailable": "Layout unavailable",
+                            "mask_unavailable": "Mask unavailable"
+                        }
+                    }
+                }
             }
         },
         "light": {},
@@ -63,6 +163,25 @@
                 "state": {
                     "auto": "Auto",
                     "manual": "Manual"
+                }
+            },
+            "stream_mask": {
+                "name": "Streaming mask",
+                "state": {
+                    "none": "None"
+                },
+                "state_attributes": {
+                    "selected_mask_id": {
+                        "name": "Selected mask ID"
+                    },
+                    "mask_status": {
+                        "name": "Mask status",
+                        "state": {
+                            "loading": "Loading",
+                            "mask_catalog_unavailable": "Mask catalog unavailable",
+                            "selected_mask_unavailable": "Selected mask unavailable"
+                        }
+                    }
                 }
             },
             "mode": {
@@ -99,27 +218,45 @@
         }
     },
     "services": {
-        "activate_action": {
+        "widget_action": {
             "description": "Trigger an action on a LaMetric widget.",
             "fields": {
-                "action_id": {
-                    "description": "The action to trigger (e.g. stopwatch.start).",
-                    "name": "Action ID"
-                },
                 "action_parameters": {
-                    "description": "Optional parameters required by the action.",
+                    "description": "Parameters for the action, validated against the action parameters the app publishes.",
                     "name": "Action parameters"
                 },
                 "visible": {
-                    "description": "Bring the widget to the foreground after triggering the action.",
+                    "description": "Bring the widget to the foreground before triggering the action.",
                     "name": "Visible"
                 }
             },
             "name": "Activate action"
         },
+        "get_sky_layout": {
+            "description": "Return the SKY panel layout in pixel and triangle coordinates.",
+            "fields": {},
+            "name": "Get SKY layout"
+        },
+        "get_sky_masks": {
+            "description": "Return mask IDs and names available on this SKY.",
+            "fields": {},
+            "name": "Get SKY masks"
+        },
         "send_stream_data": {
             "description": "Push a frame of RGB pixel data to an active streaming session.",
             "fields": {
+                "clock": {
+                    "description": "Draw a clock over this frame using the Home Assistant time zone.",
+                    "name": "Clock"
+                },
+                "clock_color": {
+                    "description": "Clock color; defaults to white.",
+                    "name": "Clock color"
+                },
+                "mask": {
+                    "description": "Override the selected streaming mask with a mask ID, or -1 for none; triangle mode only.",
+                    "name": "Mask"
+                },
                 "rgb_data": {
                     "description": "Raw RGB888 pixel data as a list of [R, G, B] triples.",
                     "name": "RGB data"
@@ -201,6 +338,10 @@
                 "config": {
                     "description": "Canvas and render settings for the pixel stream.",
                     "name": "Stream configuration"
+                },
+                "renderer": {
+                    "name": "Renderer",
+                    "description": "Render frames in the background at up to 30 FPS. Requires effect (gradient) plus the effect options and the options of update_stream_renderer. Change them later with update_stream_renderer; stop_stream also stops the renderer."
                 }
             },
             "name": "Start stream"
@@ -231,6 +372,88 @@
                 }
             },
             "name": "Set screensaver"
+        },
+        "update_widget_settings": {
+            "description": "Change settings of a custom app's widget via the undocumented Private API. Advanced use only: most apps have no documented setting keys, so inspect the app in the LaMetric mobile app or developer portal first.",
+            "fields": {
+                "device_id": {
+                    "description": "The LaMetric device hosting the widget.",
+                    "name": "Device"
+                },
+                "package": {
+                    "description": "Package name of the app (e.g. com.lametric.xxxx).",
+                    "name": "App package"
+                },
+                "widget": {
+                    "description": "Widget (app instance) ID to update.",
+                    "name": "Widget"
+                },
+                "changes": {
+                    "description": "Mapping of setting keys (dotted paths allowed, e.g. color.scheme) to new values.",
+                    "name": "Changes"
+                }
+            },
+            "name": "Update widget settings"
+        },
+        "update_stream_renderer": {
+            "name": "Update stream renderer",
+            "description": "Change options of the running background renderer. Omitted options stay unchanged.",
+            "fields": {
+                "colors": {
+                    "name": "Colors",
+                    "description": "At least two RGB color triplets to blend."
+                },
+                "gradient_angle": {
+                    "name": "Gradient angle",
+                    "description": "Gradient direction in degrees."
+                },
+                "transition": {
+                    "name": "Transition",
+                    "description": "Seconds to blend to new colors."
+                },
+                "fps": {
+                    "name": "Frame rate",
+                    "description": "Frames per second, 1-30."
+                },
+                "clock": {
+                    "name": "Clock",
+                    "description": "Draw a clock over the frame."
+                },
+                "clock_color": {
+                    "name": "Clock color",
+                    "description": "Clock color; defaults to white."
+                },
+                "mask": {
+                    "name": "Mask",
+                    "description": "Mask ID, or -1 for none; triangle mode only."
+                },
+                "lift_brightness": {
+                    "name": "Lift brightness",
+                    "description": "Show dimmed colors brighter, because the pixels of the SKY look darker than a lamp at the same level."
+                },
+                "dynamics": {
+                    "name": "Dynamics",
+                    "description": "Play a dynamic scene: the colors start at their position in the palette and walk through it at the given speed (0-1). Colors set while it runs become the new starting colors. Use null to stop."
+                }
+            }
+        },
+        "activate_action": {
+            "description": "Trigger an action on a LaMetric widget.",
+            "fields": {
+                "action_id": {
+                    "description": "The action to trigger (e.g. stopwatch.start).",
+                    "name": "Action ID"
+                },
+                "action_parameters": {
+                    "description": "Optional parameters required by the action.",
+                    "name": "Action parameters"
+                },
+                "visible": {
+                    "description": "Bring the widget to the foreground after triggering the action.",
+                    "name": "Visible"
+                }
+            },
+            "name": "Activate action"
         },
         "add_color": {
             "name": "Add colour",
@@ -400,58 +623,6 @@
                 "win2": "Win 2",
                 "wind": "Wind",
                 "wind_short": "Wind (short)"
-            }
-        }
-    },
-    "options": {
-        "step": {
-            "init": {
-                "title": "Apps / effects",
-                "description": "Each selected app / effect gets its own device (connected via the SKY) with an Activate button, an Active sensor and its settings: colours, speed, style and more. Clones of an app / effect are listed separately. Home Assistant uses the SKY's {login} for the settings.",
-                "data": {
-                    "effect_widgets": "Apps / effects",
-                    "icon_library": "Search the LaMetric icon gallery (Clock and GIFs)",
-                    "portal_login": "Log in like the SKY's web portal (press a button on the SKY)",
-                    "portal_logout": "Log out of the web portal login (use the device API key again)"
-                },
-                "data_description": {
-                    "portal_login": "Gives Home Assistant the same rights as the SKY's web portal, e.g. to change Device Sharing. After saving, press any button on the SKY when asked.",
-                    "portal_logout": "Home Assistant goes back to the device API key: Device Sharing becomes read only and the Privacy settings are hidden.",
-                    "icon_library": "Adds an icon search to the Clock and GIFs apps / effects: tens of thousands of icons from the LaMetric gallery, as in the LaMetric app. Downloads the gallery's icon list from LaMetric's server (refreshed weekly) and the pictures of the icons shown; everything else stays local."
-                }
-            },
-            "login_password": {
-                "title": "Device password",
-                "description": "The SKY is protected by a password. Enter it to log in.",
-                "data": {
-                    "password": "Password"
-                }
-            }
-        },
-        "abort": {
-            "not_sky": "App / effect settings are only available for LaMetric SKY.",
-            "login_failed": "The SKY did not log Home Assistant in: {error}. Nothing was changed; try again."
-        },
-        "progress": {
-            "press_button": "Press any button on the SKY now (within {seconds} seconds)."
-        }
-    },
-    "issues": {
-        "no_effects": {
-            "title": "Choose the apps / effects of {name}",
-            "fix_flow": {
-                "step": {
-                    "init": {
-                        "title": "Apps / effects of {name}",
-                        "description": "No apps / effects of {name} are in Home Assistant yet. Choose the apps / effects you want to control: each one gets its own device with an Activate button and its settings. You can change this later under Configure.",
-                        "data": {
-                            "effect_widgets": "Apps / effects"
-                        }
-                    }
-                },
-                "abort": {
-                    "entry_gone": "The SKY is no longer set up."
-                }
             }
         }
     }

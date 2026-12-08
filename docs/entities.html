@@ -257,19 +257,17 @@
                     </li>
                 </ul>
 
-                <p>Each scene entity carries two state attributes:</p>
+                <p>Each scene entity carries one state attribute:</p>
                 <ul>
                     <li><strong><code>is_visible</code></strong> &#8212; <code>true</code>
                         when the widget is currently shown on the display.</li>
-                    <li><strong><code>actions</code></strong> &#8212; a list of action entries (one per action
-                        ID), for example <code>[{"start": {}}, {"reset": {"duration": "int*"}}]</code>.
-                        Each action lists accepted parameters as
-                        <code>name&nbsp;&#8594;&nbsp;data_type</code>. Required parameters are marked with a
-                        trailing <code>*</code>; optional ones are not. This attribute is for discovery only:
-                        the <code>activate_action</code> service still expects
-                        <code>action_parameters</code> as a normal object/dict.
-                    </li>
                 </ul>
+
+                <p>The actions an app publishes (and their parameter definitions) are not exposed as a state
+                    attribute. They are used internally by the <code>activate_action</code> service to validate
+                    the requested <code>action_id</code> and to build the input schema for
+                    <code>action_parameters</code>: required parameters must be present, unknown parameters are
+                    rejected, and values are coerced to the declared data type.</p>
             </section>
 
             <!-- ── Select ── -->
@@ -292,6 +290,41 @@
                     The <code>brightness_mode</code> select entity is also the target for the
                     <code>set_screensaver</code> entity service. See the
                     <a href="entity-services.html">Entity Services</a> page.
+                </div>
+
+                <h3>Private API selects</h3>
+
+                <p>Three additional select entities are created on every device, backed by the undocumented
+                    Private API (<code>/api/v1</code>) instead of the documented device API:</p>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Entity</th>
+                            <th>Controls</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>language</code></td>
+                            <td>Device display language (e.g. <code>en</code>, <code>de</code>)</td>
+                        </tr>
+                        <tr>
+                            <td><code>region</code></td>
+                            <td>Device region (e.g. <code>US</code>, <code>DE</code>)</td>
+                        </tr>
+                        <tr>
+                            <td><code>text_scroll_type</code></td>
+                            <td>Text scroll animation used by text-based apps</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="note">
+                    <strong>Private API availability</strong>
+                    These selects become <strong>unavailable</strong> instead of failing setup when the
+                    undocumented Private API cannot be reached or rejects the configured credentials. See
+                    <a href="index.html#private-api">Private API pairing</a> for details.
                 </div>
             </section>
 
@@ -334,6 +367,13 @@
                         </tr>
                     </tbody>
                 </table>
+
+                <h3>Private API switch</h3>
+
+                <p>One additional switch entity, <code>autoupdate</code>, is always created and controls
+                    automatic firmware updates via the undocumented Private API (<code>/api/v1</code>). Like the
+                    Private API selects above, it becomes unavailable instead of failing setup when the Private
+                    API cannot be reached.</p>
             </section>
 
             <!-- ── Text ── -->

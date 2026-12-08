@@ -7,6 +7,8 @@
             "link_local_not_supported": "Link-lokale Adressen werden nicht unterstützt.",
             "missing_configuration": "Die LaMetric-Integration ist nicht konfiguriert. Bitte folge der Dokumentation zur Einrichtung.",
             "reauth_successful": "Erneute Authentifizierung erfolgreich.",
+            "reconfigure_successful": "Neukonfiguration erfolgreich.",
+            "unique_id_mismatch": "Dieser Host und API-Schlüssel gehören zu einem anderen Gerät als dem, das gerade neu konfiguriert wird.",
             "unknown": "Unerwarteter Fehler."
         },
         "error": {
@@ -33,28 +35,210 @@
             }
         }
     },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Apps / Effekte",
+                "description": "Jede ausgewählte App / jeder ausgewählte Effekt erhält ein eigenes Gerät (verbunden über den SKY) mit Aktivieren-Taste, Aktiv-Sensor und ihren / seinen Einstellungen: Farben, Geschwindigkeit, Stil und mehr. Kopien einer App / eines Effekts werden einzeln aufgeführt. Home Assistant nutzt für die Einstellungen: {login}.",
+                "data": {
+                    "effect_widgets": "Apps / Effekte",
+                    "icon_library": "LaMetric-Icon-Galerie durchsuchen (Uhr und GIFs)",
+                    "portal_login": "Wie das Web-Portal des SKY anmelden (Taste am SKY drücken)",
+                    "portal_logout": "Web-Portal-Anmeldung beenden (wieder den Geräte-API-Schlüssel nutzen)"
+                },
+                "data_description": {
+                    "portal_login": "Gibt Home Assistant dieselben Rechte wie das Web-Portal des SKY, z. B. um die Gerätefreigabe zu ändern. Nach dem Speichern auf Aufforderung eine Taste am SKY drücken.",
+                    "portal_logout": "Home Assistant nutzt wieder den Geräte-API-Schlüssel: Die Gerätefreigabe ist dann nur lesbar und die Datenschutz-Einstellungen werden ausgeblendet.",
+                    "icon_library": "Fügt den Apps / Effekten Uhr und GIFs eine Icon-Suche hinzu: zehntausende Icons aus der LaMetric-Galerie, wie in der LaMetric-App. Lädt die Icon-Liste der Galerie vom LaMetric-Server (wöchentlich aktualisiert) und die Bilder der angezeigten Icons; alles andere bleibt lokal."
+                }
+            },
+            "login_password": {
+                "title": "Gerätepasswort",
+                "description": "Der SKY ist mit einem Passwort geschützt. Gib es zum Anmelden ein.",
+                "data": {
+                    "password": "Passwort"
+                }
+            }
+        },
+        "abort": {
+            "not_sky": "App- / Effekt-Einstellungen gibt es nur für LaMetric SKY.",
+            "login_failed": "Der SKY hat Home Assistant nicht angemeldet: {error}. Es wurde nichts geändert; versuche es erneut."
+        },
+        "progress": {
+            "press_button": "Drücke jetzt eine Taste am SKY (innerhalb von {seconds} Sekunden)."
+        }
+    },
+    "issues": {
+        "invalid_api_key": {
+            "title": "LaMetric-Gerät hat den API-Schlüssel abgelehnt",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "LaMetric-Gerät erneut authentifizieren",
+                        "description": "Das Gerät akzeptiert den konfigurierten API-Schlüssel nicht mehr. Wähle **Senden**, um ihn neu einzugeben."
+                    }
+                },
+                "abort": {
+                    "reauth_started": "Erneute Authentifizierung gestartet."
+                }
+            }
+        },
+        "host_unreachable": {
+            "title": "LaMetric-Gerät ist nicht erreichbar",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Host des LaMetric-Geräts aktualisieren",
+                        "description": "Das Gerät konnte unter dem konfigurierten Host längere Zeit nicht erreicht werden - möglicherweise hat sich seine IP-Adresse geändert. Wähle **Senden**, um sie zu aktualisieren."
+                    }
+                },
+                "abort": {
+                    "reconfigure_started": "Neukonfiguration gestartet."
+                }
+            }
+        },
+        "no_effects": {
+            "title": "Apps / Effekte von {name} auswählen",
+            "fix_flow": {
+                "step": {
+                    "init": {
+                        "title": "Apps / Effekte von {name}",
+                        "description": "Von {name} sind noch keine Apps / Effekte in Home Assistant. Wähle die Apps / Effekte, die du steuern möchtest: Jede erhält ein eigenes Gerät mit Aktivieren-Taste und ihren Einstellungen. Das kannst du später unter Konfigurieren ändern.",
+                        "data": {
+                            "effect_widgets": "Apps / Effekte"
+                        }
+                    }
+                },
+                "abort": {
+                    "entry_gone": "Der SKY ist nicht mehr eingerichtet."
+                }
+            }
+        }
+    },
+    "entity": {
+        "button": {
+            "dismiss_all_notifications": {
+                "name": "Alle Benachrichtigungen verwerfen"
+            },
+            "dismiss_current_notification": {
+                "name": "Aktuelle Benachrichtigung verwerfen"
+            },
+            "next_app": {
+                "name": "Nächste App"
+            },
+            "previous_app": {
+                "name": "Vorherige App"
+            }
+        },
+        "image": {
+            "sky_preview": {
+                "name": "SKY-Layoutvorschau",
+                "state_attributes": {
+                    "selected_mask_id": {
+                        "name": "Ausgewählte Masken-ID"
+                    },
+                    "preview_status": {
+                        "name": "Vorschau-Status",
+                        "state": {
+                            "loading": "Wird geladen",
+                            "layout_unavailable": "Layout nicht verfügbar",
+                            "mask_unavailable": "Maske nicht verfügbar"
+                        }
+                    }
+                }
+            }
+        },
+        "light": {},
+        "number": {
+            "brightness": {
+                "name": "Helligkeit"
+            },
+            "volume": {
+                "name": "Lautstärke"
+            }
+        },
+        "select": {
+            "brightness_mode": {
+                "name": "Helligkeitsmodus",
+                "state": {
+                    "auto": "Automatisch",
+                    "manual": "Manuell"
+                }
+            },
+            "stream_mask": {
+                "name": "Streaming-Maske",
+                "state": {
+                    "none": "Keine"
+                },
+                "state_attributes": {
+                    "selected_mask_id": {
+                        "name": "Ausgewählte Masken-ID"
+                    },
+                    "mask_status": {
+                        "name": "Maskenstatus",
+                        "state": {
+                            "loading": "Wird geladen",
+                            "mask_catalog_unavailable": "Maskenkatalog nicht verfügbar",
+                            "selected_mask_unavailable": "Ausgewählte Maske nicht verfügbar"
+                        }
+                    }
+                }
+            }
+        },
+        "sensor": {
+            "rssi": {
+                "name": "WLAN-Signalstärke"
+            }
+        },
+        "switch": {
+            "bluetooth_active": {
+                "name": "Bluetooth"
+            },
+            "display_on": {
+                "name": "Display"
+            }
+        }
+    },
     "services": {
-        "activate_action": {
+        "widget_action": {
             "description": "Löst eine Aktion an einem LaMetric-Widget aus.",
             "fields": {
-                "action_id": {
-                    "description": "Die auszulösende Aktion (z. B. stopwatch.start).",
-                    "name": "Aktions-ID"
-                },
                 "action_parameters": {
-                    "description": "Optionale Parameter, die von der Aktion benötigt werden.",
+                    "description": "Parameter der Aktion. Sie werden gegen die von der App veröffentlichten Aktionsparameter validiert.",
                     "name": "Aktionsparameter"
                 },
                 "visible": {
-                    "description": "Widget nach dem Auslösen der Aktion in den Vordergrund bringen.",
+                    "description": "Widget vor dem Auslösen der Aktion in den Vordergrund bringen.",
                     "name": "Sichtbar"
                 }
             },
             "name": "Aktion auslösen"
         },
+        "get_sky_layout": {
+            "description": "Liefert das SKY-Panellayout in Pixel- und Dreieckskoordinaten.",
+            "fields": {},
+            "name": "SKY-Layout abrufen"
+        },
+        "get_sky_masks": {
+            "description": "Liefert die IDs und Namen der auf diesem SKY verfügbaren Masken.",
+            "fields": {},
+            "name": "SKY-Masken abrufen"
+        },
         "send_stream_data": {
             "description": "Sendet einen RGB-Pixel-Datenframe an eine aktive Streaming-Sitzung.",
             "fields": {
+                "clock": {
+                    "description": "Zeichnet eine Uhr in der Home-Assistant-Zeitzone über diesen Frame.",
+                    "name": "Uhr"
+                },
+                "clock_color": {
+                    "description": "Farbe der Uhr; standardmäßig weiß.",
+                    "name": "Uhrfarbe"
+                },
+                "mask": {
+                    "description": "Streaming-Maske mit einer Masken-ID überschreiben oder mit -1 deaktivieren; Masken nur im Dreiecksmodus.",
+                    "name": "Maske"
+                },
                 "rgb_data": {
                     "description": "Rohe RGB888-Pixeldaten als Liste von [R, G, B]-Tripeln.",
                     "name": "RGB-Daten"
@@ -136,6 +320,10 @@
                 "config": {
                     "description": "Canvas- und Rendereinstellungen für den Pixel-Stream.",
                     "name": "Stream-Konfiguration"
+                },
+                "renderer": {
+                    "name": "Renderer",
+                    "description": "Rendert Bilder im Hintergrund mit bis zu 30 FPS. Erfordert effect (gradient) sowie die Effektoptionen und die Optionen von update_stream_renderer. Änderungen später mit update_stream_renderer; stop_stream beendet auch den Renderer."
                 }
             },
             "name": "Stream starten"
@@ -166,6 +354,88 @@
                 }
             },
             "name": "Bildschirmschoner einstellen"
+        },
+        "update_widget_settings": {
+            "description": "Ändert Einstellungen eines Custom-App-Widgets über die undokumentierte Private API. Nur für fortgeschrittene Anwendungen: die meisten Apps haben keine dokumentierten Einstellungsschlüssel, daher zuerst die App in der LaMetric-App oder im Developer Portal prüfen.",
+            "fields": {
+                "device_id": {
+                    "description": "Das LaMetric-Gerät, auf dem sich das Widget befindet.",
+                    "name": "Gerät"
+                },
+                "package": {
+                    "description": "Paketname der App (z. B. com.lametric.xxxx).",
+                    "name": "App-Paket"
+                },
+                "widget": {
+                    "description": "ID der zu aktualisierenden Widget-Instanz.",
+                    "name": "Widget"
+                },
+                "changes": {
+                    "description": "Zuordnung von Einstellungsschlüsseln (gepunktete Pfade erlaubt, z. B. color.scheme) zu neuen Werten.",
+                    "name": "Änderungen"
+                }
+            },
+            "name": "Widget-Einstellungen aktualisieren"
+        },
+        "update_stream_renderer": {
+            "name": "Stream-Renderer aktualisieren",
+            "description": "Ändert Optionen des laufenden Hintergrund-Renderers. Nicht angegebene Optionen bleiben unverändert.",
+            "fields": {
+                "colors": {
+                    "name": "Farben",
+                    "description": "Mindestens zwei RGB-Farbtripel, zwischen denen überblendet wird."
+                },
+                "gradient_angle": {
+                    "name": "Verlaufswinkel",
+                    "description": "Richtung des Farbverlaufs in Grad."
+                },
+                "transition": {
+                    "name": "Übergang",
+                    "description": "Sekunden, um zu neuen Farben überzublenden."
+                },
+                "fps": {
+                    "name": "Bildrate",
+                    "description": "Bilder pro Sekunde, 1-30."
+                },
+                "clock": {
+                    "name": "Uhr",
+                    "description": "Eine Uhr über dem Bild anzeigen."
+                },
+                "clock_color": {
+                    "name": "Uhrfarbe",
+                    "description": "Farbe der Uhr; standardmäßig weiß."
+                },
+                "mask": {
+                    "name": "Maske",
+                    "description": "Masken-ID oder -1 für keine; nur im Dreieckmodus."
+                },
+                "lift_brightness": {
+                    "name": "Helligkeit anheben",
+                    "description": "Gedimmte Farben heller darstellen, weil die Pixel des SKY dunkler wirken als eine Lampe bei gleicher Stufe."
+                },
+                "dynamics": {
+                    "name": "Dynamik",
+                    "description": "Eine dynamische Szene abspielen: Die Farben starten an ihrer Position in der Palette und laufen mit der angegebenen Geschwindigkeit (0-1) hindurch. Währenddessen gesetzte Farben werden zu den neuen Startfarben. Mit null beenden."
+                }
+            }
+        },
+        "activate_action": {
+            "description": "Löst eine Aktion an einem LaMetric-Widget aus.",
+            "fields": {
+                "action_id": {
+                    "description": "Die auszulösende Aktion (z. B. stopwatch.start).",
+                    "name": "Aktions-ID"
+                },
+                "action_parameters": {
+                    "description": "Optionale Parameter, die von der Aktion benötigt werden.",
+                    "name": "Aktionsparameter"
+                },
+                "visible": {
+                    "description": "Widget nach dem Auslösen der Aktion in den Vordergrund bringen.",
+                    "name": "Sichtbar"
+                }
+            },
+            "name": "Aktion auslösen"
         },
         "add_color": {
             "name": "Farbe hinzufügen",
@@ -335,58 +605,6 @@
                 "win2": "Gewonnen 2",
                 "wind": "Wind",
                 "wind_short": "Wind (kurz)"
-            }
-        }
-    },
-    "options": {
-        "step": {
-            "init": {
-                "title": "Apps / Effekte",
-                "description": "Jede ausgewählte App / jeder ausgewählte Effekt erhält ein eigenes Gerät (verbunden über den SKY) mit Aktivieren-Taste, Aktiv-Sensor und ihren / seinen Einstellungen: Farben, Geschwindigkeit, Stil und mehr. Kopien einer App / eines Effekts werden einzeln aufgeführt. Home Assistant nutzt für die Einstellungen: {login}.",
-                "data": {
-                    "effect_widgets": "Apps / Effekte",
-                    "icon_library": "LaMetric-Icon-Galerie durchsuchen (Uhr und GIFs)",
-                    "portal_login": "Wie das Web-Portal des SKY anmelden (Taste am SKY drücken)",
-                    "portal_logout": "Web-Portal-Anmeldung beenden (wieder den Geräte-API-Schlüssel nutzen)"
-                },
-                "data_description": {
-                    "portal_login": "Gibt Home Assistant dieselben Rechte wie das Web-Portal des SKY, z. B. um die Gerätefreigabe zu ändern. Nach dem Speichern auf Aufforderung eine Taste am SKY drücken.",
-                    "portal_logout": "Home Assistant nutzt wieder den Geräte-API-Schlüssel: Die Gerätefreigabe ist dann nur lesbar und die Datenschutz-Einstellungen werden ausgeblendet.",
-                    "icon_library": "Fügt den Apps / Effekten Uhr und GIFs eine Icon-Suche hinzu: zehntausende Icons aus der LaMetric-Galerie, wie in der LaMetric-App. Lädt die Icon-Liste der Galerie vom LaMetric-Server (wöchentlich aktualisiert) und die Bilder der angezeigten Icons; alles andere bleibt lokal."
-                }
-            },
-            "login_password": {
-                "title": "Gerätepasswort",
-                "description": "Der SKY ist mit einem Passwort geschützt. Gib es zum Anmelden ein.",
-                "data": {
-                    "password": "Passwort"
-                }
-            }
-        },
-        "abort": {
-            "not_sky": "App- / Effekt-Einstellungen gibt es nur für LaMetric SKY.",
-            "login_failed": "Der SKY hat Home Assistant nicht angemeldet: {error}. Es wurde nichts geändert; versuche es erneut."
-        },
-        "progress": {
-            "press_button": "Drücke jetzt eine Taste am SKY (innerhalb von {seconds} Sekunden)."
-        }
-    },
-    "issues": {
-        "no_effects": {
-            "title": "Apps / Effekte von {name} auswählen",
-            "fix_flow": {
-                "step": {
-                    "init": {
-                        "title": "Apps / Effekte von {name}",
-                        "description": "Von {name} sind noch keine Apps / Effekte in Home Assistant. Wähle die Apps / Effekte, die du steuern möchtest: Jede erhält ein eigenes Gerät mit Aktivieren-Taste und ihren Einstellungen. Das kannst du später unter Konfigurieren ändern.",
-                        "data": {
-                            "effect_widgets": "Apps / Effekte"
-                        }
-                    }
-                },
-                "abort": {
-                    "entry_gone": "Der SKY ist nicht mehr eingerichtet."
-                }
             }
         }
     }

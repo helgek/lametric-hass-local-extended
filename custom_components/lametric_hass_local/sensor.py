@@ -6,16 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-try:
-    import probatio as vol
-except ImportError:  # Home Assistant before 2026.11
-    import voluptuous as vol
+import probatio as vol
 from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import (
@@ -33,7 +30,7 @@ from .effect_entities import (
     effect_settings_enabled,
     sky_effect_names,
 )
-from .entity import LaMetricEntity
+from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .options_flow import effect_choices
 
 DMX_STATE = "DMX input"
@@ -69,6 +66,15 @@ async def async_setup_entry(
 ) -> None:
     """Set up LaMetric sensor entities for a config entry."""
     coordinator = config_entry.runtime_data
+    serial_number = coordinator.data.serial_number
+    known = {f"{serial_number}-{description.key}" for description in SENSORS}
+    async_cleanup_stale_entities(
+        hass,
+        config_entry,
+        Platform.SENSOR,
+        known,
+        {f"{serial_number}-{description.key}" for description in SENSORS},
+    )
 
     async_add_entities(
         LaMetricSensorEntity(

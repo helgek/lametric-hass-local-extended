@@ -1,14 +1,18 @@
 """Coordinator logic for LaMetric device state updates."""
 
 import asyncio
+import re
 from datetime import timedelta
 from time import monotonic
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -18,13 +22,30 @@ from lametric import (
     DeviceState,
     LaMetricApiError,
     LaMetricAuthenticationError,
-    LaMetricDevice,
+    LaMetricConnectionError,
     StreamState,
 )
 from mashumaro.exceptions import InvalidFieldValue, MissingField
 
-from .const import APPS_REFRESH_INTERVAL, DOMAIN, LOGGER, UPDATE_INTERVAL
+from .clients import StreamingDevice as LaMetricDevice
+from .clients import StreamingPrivateDevice as LaMetricPrivateDevice
+from .clients import require_idle
+from .const import (
+    APPS_REFRESH_INTERVAL,
+    CONF_PORTAL_KEY,
+    CONF_PORTAL_PASSWORD,
+    DOMAIN,
+    HOST_UNREACHABLE_ISSUE_THRESHOLD,
+    ISSUE_HOST_UNREACHABLE,
+    ISSUE_INVALID_API_KEY,
+    LOGGER,
+    PRIVATE_API_REFRESH_INTERVAL,
+    STREAM_MASK_NONE,
+    UPDATE_INTERVAL,
+)
 from .polling import Polling
+from .sky_layout import SkyLayout, parse_layout
+from .sky_mask import rasterize_mask
 
 if TYPE_CHECKING:
     from .app_settings import SkyAppSettingsCoordinator
@@ -45,6 +66,19 @@ def failure_reason(error: BaseException) -> str:
 
 type LaMetricConfigEntry = ConfigEntry[LaMetricCoordinator]
 
+# Remember device state so an active stream can always serve cached data.
+STATE_CACHE_KEY = f"{DOMAIN}_state_cache"
+
+
+def forget_cached_state(hass: HomeAssistant, entry_id: str) -> None:
+    """Drop the remembered device state of a removed entry."""
+    hass.data.get(STATE_CACHE_KEY, {}).pop(entry_id, None)
+
+
+def sky_mask_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str | None]]:
+    """Create the per-entry store for the streaming mask choice."""
+    return Store(hass, 1, f"{DOMAIN}.sky_mask.{entry_id}", atomic_writes=True)
+
 
 class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
     """Coordinator for polling a LaMetric device."""
@@ -53,16 +87,44 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
     stream_state: StreamState | None
     apps: dict[str, App]
     _last_apps_refresh: float | None
+    _consecutive_connection_failures: int
+    sky_layout: SkyLayout | None
+    _last_layout_refresh: float | None
     # Settings of selected SKY effects (private API); None when not configured.
     app_settings: SkyAppSettingsCoordinator | None = None
 
     def __init__(self, hass: HomeAssistant, config_entry: LaMetricConfigEntry) -> None:
         """Set up the LaMetric device client and coordinator."""
+        self.stream_active = False
         self.device = LaMetricDevice(
             host=config_entry.data[CONF_HOST],
             api_key=config_entry.data[CONF_API_KEY],
             session=async_get_clientsession(hass),
+            is_streaming=lambda: self.streaming,
         )
+        # lametric-py's private API client, for the SKY layout and the masks
+        # of the stream renderer; the web portal login when there is one
+        data = config_entry.data
+        self.private_device = LaMetricPrivateDevice(
+            host=data[CONF_HOST],
+            key=data.get(CONF_PORTAL_KEY) or data[CONF_API_KEY],
+            password=data.get(CONF_PORTAL_PASSWORD) or "",
+            session=async_get_clientsession(hass),
+            is_streaming=lambda: self.streaming,
+        )
+        self._consecutive_connection_failures = 0
+        self.sky_layout = None
+        self._last_layout_refresh = None
+        self._mask_catalog: dict[str, tuple[str, str]] = {}
+        self._last_mask_refresh: float | None = None
+        self._mask_rasters: dict[tuple[str, SkyLayout, int, int], bytes] = {}
+        self._mask_images: dict[str, bytes] = {}
+        self.mask_catalog_revision = 0
+        self.selected_mask_id: str | None = None
+        self._mask_store = sky_mask_store(hass, config_entry.entry_id)
+        self._mask_selection_lock = asyncio.Lock()
+        self._mask_catalog_lock = asyncio.Lock()
+        self._layout_lock = asyncio.Lock()
         self.stream_state = None
         self.apps = {}
         self._last_apps_refresh = None
@@ -97,7 +159,15 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         Raises ConfigEntryAuthFailed on authentication errors so Home Assistant
         can prompt the user to re-enter credentials. Maps other API errors to
         UpdateFailed so the coordinator can retry on the next poll interval.
+
+        During a local stream all reads, including stream status, stay cached.
         """
+        if self.streaming:
+            if self.data is not None:
+                return self.data
+            if (cached := self._cached_state) is not None:
+                return cached
+            raise UpdateFailed("Device state is unavailable during an active stream")
         if not self._display_store_loaded:
             self._display_store_loaded = True
             stored = await self._display_store.async_load()
@@ -124,6 +194,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             break
         if device_state is None:
             assert last_error is not None
+            self._count_connection_failure(last_error)
             lab.poll_failed(str(last_error))
             self._maybe_rebooted = True
             self._failed_polls += 1
@@ -144,6 +215,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             lab.mark_shown()
             raise last_error
         self._failed_polls = 0
+        self._device_state_ok()
+        self._cache_state(device_state)
         came_back_on = await self._async_keep_display_off(device_state)
         lab.poll_ok(came_back_on)
         is_on = device_state.display.on
@@ -174,6 +247,225 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         await lab.async_tick(monotonic() - started)
 
         return device_state
+
+    @property
+    def streaming(self) -> bool:
+        """Return the local stream flag, without querying the device."""
+        return self.stream_active
+
+    @property
+    def _cached_state(self) -> DeviceState | None:
+        """Return the remembered state, but only for a device that can stream."""
+        state = self.hass.data.get(STATE_CACHE_KEY, {}).get(self.config_entry.entry_id)
+        return state if state is not None and state.model == DeviceModels.SKY else None
+
+    def _cache_state(self, state: DeviceState) -> None:
+        self.hass.data.setdefault(STATE_CACHE_KEY, {})[self.config_entry.entry_id] = (
+            state
+        )
+
+    async def async_set_stream_active(self, active: bool) -> None:
+        """Mark a stream started or ended independently of device status.
+
+        Entities stay available when this switches on: a poll that failed while
+        the stream started must not keep them unavailable until the next check.
+        Switching off resumes normal polling immediately.
+        """
+        if active == self.stream_active:
+            return
+        self.stream_active = active
+        if active:
+            self.device.cached_stream_state = self.stream_state
+            if not self.last_update_success and self.data is not None:
+                self.async_set_updated_data(self.data)
+            return
+        self.device.cached_stream_state = None
+        await self.async_request_refresh()
+
+    async def async_refresh_stream_state(self) -> None:
+        """Refresh the stream state without failing; keep the old one on errors."""
+        if self.streaming:
+            return
+        try:
+            self.stream_state = await self.device.stream_state
+        except (LaMetricApiError, TimeoutError, aiohttp.ClientError) as error:
+            LOGGER.debug(
+                "Failed to refresh stream state for %s: %s", self.device.host, error
+            )
+
+    async def async_get_sky_layout(self) -> SkyLayout:
+        """Return a recent validated layout, fetching it on demand."""
+        async with self._layout_lock:
+            if (
+                self.sky_layout is not None
+                and self._last_layout_refresh is not None
+                and (
+                    self.streaming
+                    or monotonic() - self._last_layout_refresh
+                    < PRIVATE_API_REFRESH_INTERVAL.total_seconds()
+                )
+            ):
+                return self.sky_layout
+
+            require_idle(self.streaming)
+            self.sky_layout = None
+            self._last_layout_refresh = None
+            try:
+                layout = parse_layout(await self.private_device.get_layout())
+            except ValueError as error:
+                raise HomeAssistantError(f"Invalid SKY layout: {error}") from error
+            self.sky_layout = layout
+            self._last_layout_refresh = monotonic()
+            return layout
+
+    async def async_load_mask_selection(self) -> None:
+        """Restore the selected streaming mask before entities become available."""
+        data = await self._mask_store.async_load()
+        if data is None:
+            return
+        if (
+            not isinstance(data, dict)
+            or "mask_id" not in data
+            or (
+                data["mask_id"] is not None
+                and (
+                    not isinstance(data["mask_id"], str)
+                    or not data["mask_id"]
+                    or data["mask_id"] == STREAM_MASK_NONE
+                )
+            )
+        ):
+            raise HomeAssistantError("Invalid stored SKY streaming mask selection")
+        self.selected_mask_id = data["mask_id"]
+
+    async def async_set_mask_selection(self, identifier: str | None) -> None:
+        """Persist a valid mask selection and notify dependent entities."""
+        async with self._mask_selection_lock:
+            if identifier is not None:
+                await self.async_get_sky_masks()
+                if identifier not in self._mask_catalog:
+                    raise HomeAssistantError(f"Unknown SKY mask: {identifier}")
+            await self._mask_store.async_save({"mask_id": identifier})
+            self.selected_mask_id = identifier
+            self.async_update_listeners()
+
+    async def async_get_sky_masks(self) -> list[dict[str, str]]:
+        """Return the device's mask identifiers and names, without resource URLs."""
+        async with self._mask_catalog_lock:
+            return await self._async_get_sky_masks_locked()
+
+    async def _async_get_sky_masks_locked(self) -> list[dict[str, str]]:
+        """Refresh the catalog at most once while concurrent consumers wait."""
+        if self._last_mask_refresh is None or (
+            not self.streaming
+            and monotonic() - self._last_mask_refresh
+            >= PRIVATE_API_REFRESH_INTERVAL.total_seconds()
+        ):
+            require_idle(self.streaming)
+            masks: dict[str, tuple[str, str]] = {}
+            for item in await self.private_device.get_panel_masks():
+                if not isinstance(item, dict):
+                    raise HomeAssistantError("Invalid SKY mask catalog")
+                identifier, name, image = (
+                    item.get("id"),
+                    item.get("name"),
+                    item.get("image"),
+                )
+                if identifier == STREAM_MASK_NONE:
+                    continue
+                if (
+                    not isinstance(identifier, str)
+                    or not identifier
+                    or identifier in masks
+                    or not isinstance(name, str)
+                    or not isinstance(image, str)
+                ):
+                    raise HomeAssistantError("Invalid SKY mask catalog")
+                try:
+                    url = urlsplit(image)
+                except ValueError as error:
+                    raise HomeAssistantError(
+                        "Invalid SKY mask resource path"
+                    ) from error
+                if (
+                    url.query
+                    or url.fragment
+                    or not re.fullmatch(
+                        r"/api/v1/resources/panel-masks/res/images/[A-Za-z0-9._-]+\.svg",
+                        url.path,
+                    )
+                ):
+                    raise HomeAssistantError("Invalid SKY mask resource path")
+                masks[identifier] = (name, url.path)
+            self._mask_catalog = masks
+            self._mask_rasters.clear()
+            self._mask_images.clear()
+            self.mask_catalog_revision += 1
+            self._last_mask_refresh = monotonic()
+        return [
+            {"id": identifier, "name": name}
+            for identifier, (name, _) in self._mask_catalog.items()
+        ]
+
+    async def async_get_sky_mask(
+        self, identifier: str, layout: SkyLayout, width: int, height: int
+    ) -> bytes:
+        """Download and rasterize a mask from this device only."""
+        await self.async_get_sky_masks()
+        if identifier not in self._mask_catalog:
+            raise HomeAssistantError(f"Unknown SKY mask: {identifier}")
+        cache_key = (identifier, layout, width, height)
+        if cache_key in self._mask_rasters:
+            return self._mask_rasters[cache_key]
+
+        body = await self.async_get_sky_mask_image(identifier)
+        revision = self.mask_catalog_revision
+        try:
+            mask = await self.hass.async_add_executor_job(
+                rasterize_mask, body, layout.triangle, width, height
+            )
+        except ValueError as error:
+            raise HomeAssistantError(f"Invalid SKY mask: {error}") from error
+        if revision != self.mask_catalog_revision:
+            return await self.async_get_sky_mask(identifier, layout, width, height)
+        self._mask_rasters[cache_key] = mask
+        return mask
+
+    async def async_get_sky_mask_image(self, identifier: str) -> bytes:
+        """Download a size-limited mask only from the configured device."""
+        await self.async_get_sky_masks()
+        if identifier not in self._mask_catalog:
+            raise HomeAssistantError(f"Unknown SKY mask: {identifier}")
+        if identifier in self._mask_images:
+            return self._mask_images[identifier]
+        require_idle(self.streaming)
+        path = self._mask_catalog[identifier][1]
+        revision = self.mask_catalog_revision
+        # Do not follow redirects: the private API cookie must stay on this device.
+        session = async_get_clientsession(self.hass)
+        try:
+            async with (
+                asyncio.timeout(self.private_device.request_timeout),
+                session.get(
+                    f"http://{self.private_device.host}{path}",
+                    headers=self.private_device._headers(True),
+                    allow_redirects=False,
+                ) as response,
+            ):
+                if response.status != 200:
+                    raise HomeAssistantError("Failed to download SKY mask")
+                body = bytearray()
+                async for chunk in response.content.iter_chunked(65536):
+                    body.extend(chunk)
+                    if len(body) > 512 * 1024:
+                        raise HomeAssistantError("SKY mask exceeds the size limit")
+        except (aiohttp.ClientError, TimeoutError) as error:
+            raise HomeAssistantError("Failed to download SKY mask") from error
+        image = bytes(body)
+        if revision != self.mask_catalog_revision:
+            return await self.async_get_sky_mask_image(identifier)
+        self._mask_images[identifier] = image
+        return image
 
     async def _async_keep_display_off(self, device_state: DeviceState) -> bool | None:
         """Switch the SKY off again when it came back on by itself.
@@ -229,14 +521,52 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 return self._parse_device_state(response)
         except LaMetricAuthenticationError as error:
             # Invalid or revoked API key - trigger a re-auth flow
+            self._async_set_issue(
+                ISSUE_INVALID_API_KEY, translation_key="invalid_api_key"
+            )
             raise ConfigEntryAuthFailed from error
 
         except LaMetricApiError as error:
-            # Network or device error
+            # Network or device error (counted per poll, see _poll_failed)
             raise UpdateFailed(
                 f"Failed to fetch data from LaMetric device at {self.device.host}: "
                 f"{failure_reason(error)}"
             ) from error
+
+    def _count_connection_failure(self, error: UpdateFailed) -> None:
+        """A poll the device did not answer; several in a row: repair issue."""
+        if not isinstance(error.__cause__, LaMetricConnectionError):
+            return
+        self._consecutive_connection_failures += 1
+        if self._consecutive_connection_failures >= HOST_UNREACHABLE_ISSUE_THRESHOLD:
+            self._async_set_issue(
+                ISSUE_HOST_UNREACHABLE, translation_key="host_unreachable"
+            )
+
+    def _device_state_ok(self) -> None:
+        """A good answer: clear the failure count and the repair issues."""
+        self._consecutive_connection_failures = 0
+        self._async_delete_issue(ISSUE_INVALID_API_KEY)
+        self._async_delete_issue(ISSUE_HOST_UNREACHABLE)
+
+    def _async_set_issue(self, issue_type: str, *, translation_key: str) -> None:
+        """Create or refresh a fixable repair issue for this config entry."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"{issue_type}_{self.config_entry.entry_id}",
+            is_fixable=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key=translation_key,
+            config_entry_id=self.config_entry.entry_id,
+            data={"entry_id": self.config_entry.entry_id},
+        )
+
+    def _async_delete_issue(self, issue_type: str) -> None:
+        """Delete a repair issue for this config entry, if it exists."""
+        ir.async_delete_issue(
+            self.hass, DOMAIN, f"{issue_type}_{self.config_entry.entry_id}"
+        )
 
     def _parse_device_state(self, response: Any) -> DeviceState:
         """Parse /api/v2/device, tolerating an incomplete Wi-Fi block.
@@ -352,6 +682,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         """
         self._apps_read = False
         self._apps_error = None
+        if self.streaming:
+            return
         every_poll = device_state.model == DeviceModels.SKY and self.lab.get(
             "apps_every_poll"
         )
@@ -384,6 +716,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
     async def _async_refresh_stream_state(self, device_state: DeviceState) -> None:
         """Refresh SKY stream state without failing the primary coordinator poll."""
         self._stream_error = None
+        if self.streaming:
+            return
         if device_state.model != DeviceModels.SKY:
             self.stream_state = None
             return

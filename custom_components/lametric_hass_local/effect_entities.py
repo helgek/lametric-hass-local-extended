@@ -2446,7 +2446,8 @@ async def _async_use_gallery_id(
 
     if file or url:
         raise ServiceValidationError("Give either an icon_id, a file or a url")
-    if not entity.coordinator.config_entry.options.get(CONF_ICON_LIBRARY):
+    entry = entity.coordinator.config_entry
+    if entry is None or not entry.options.get(CONF_ICON_LIBRARY):
         raise ServiceValidationError(
             "Switch on 'Search the LaMetric icon gallery' under Configure first"
         )
@@ -2823,7 +2824,8 @@ class EffectName(LaMetricEffectEntity, TextEntity):
             raise ServiceValidationError("The name must not be empty")
         await self._async_set({"_title": name})
         registry = dr.async_get(self.hass)
-        identifiers = (self.device_info or {}).get("identifiers") or set()
+        info: dict[str, Any] = dict(self.device_info or {})
+        identifiers = info.get("identifiers") or set()
         entry = self.coordinator.config_entry
         device = next(
             (

@@ -3,10 +3,10 @@
 import asyncio
 from ipaddress import IPv4Address
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
-from homeassistant.config_entries import SOURCE_REAUTH
+from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_RECONFIGURE
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_MAC
 from homeassistant.data_entry_flow import AbortFlow, FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -35,6 +35,7 @@ class _FakeState:
         self.serial_number = serial_number
         self.name = name
         self.wifi = MagicMock(mac=mac)
+        self.model = "LM 37X8"  # a TIME: no app / effect choice after setup
 
 
 class _FakeDevice:
@@ -182,6 +183,25 @@ def test_dhcp_updates_existing_entry_and_aborts() -> None:
     )
     cast(Any, flow.hass.config_entries.async_reload).assert_called_once_with("entry-1")
     cast(Any, flow.hass.async_create_task).assert_called_once()
+
+
+def test_dhcp_with_an_unchanged_address_does_not_reload_the_entry() -> None:
+    flow = _make_flow()
+    existing_entry = MagicMock()
+    existing_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF", CONF_HOST: "192.168.1.55"}
+    cast(Any, flow)._async_current_entries = MagicMock(return_value=[existing_entry])
+
+    result = asyncio.run(
+        flow.async_step_dhcp(
+            DhcpServiceInfo(
+                ip="192.168.1.55", hostname="lametric-time", macaddress="aabbccddeeff"
+            )
+        )
+    )
+
+    assert cast(dict[str, Any], result)["reason"] == "already_configured"
+    cast(Any, flow.hass.config_entries.async_update_entry).assert_not_called()
+    cast(Any, flow.hass.config_entries.async_reload).assert_not_called()
 
 
 def test_dhcp_discovery_routes_to_manual_and_stores_host() -> None:
@@ -512,3 +532,152 @@ def test_create_entry_updates_existing_entry_during_reauth() -> None:
         reauth_entry,
         data_updates={CONF_HOST: "192.168.1.55", CONF_API_KEY: "new-secret"},
     )
+
+
+# ── Reconfigure flow ──────────────────────────────────────────────────────────
+
+
+def test_reconfigure_routes_directly_to_manual() -> None:
+    """Reconfigure should jump straight to the manual step."""
+    flow = _make_flow(source=SOURCE_RECONFIGURE)
+    mock_manual_step = AsyncMock(return_value={"type": "form", "step_id": "manual"})
+    cast(Any, flow).async_step_manual = mock_manual_step
+
+    result = asyncio.run(flow.async_step_reconfigure())
+
+    assert cast(dict[str, Any], result) == {"type": "form", "step_id": "manual"}
+    mock_manual_step.assert_awaited_once_with()
+
+
+def test_manual_form_shows_host_for_reconfigure() -> None:
+    """Unlike reauth, reconfigure should also ask for (and prefill) the host."""
+    flow = _make_flow(source=SOURCE_RECONFIGURE)
+    reconfigure_entry = MagicMock()
+    reconfigure_entry.data = {CONF_HOST: "192.168.1.99"}
+    cast(Any, flow)._get_reconfigure_entry = MagicMock(return_value=reconfigure_entry)
+
+    result = asyncio.run(flow.async_step_manual())
+
+    assert _schema_fields(result) == {CONF_HOST, CONF_API_KEY}
+
+    result_dict = cast(dict[str, Any], result)
+    (host_key,) = [
+        key for key in result_dict["data_schema"].schema if key.schema == CONF_HOST
+    ]
+    assert host_key.description == {"suggested_value": "192.168.1.99"}
+
+
+def test_manual_submit_uses_user_supplied_host_for_reconfigure() -> None:
+    """Reconfigure should validate using the newly submitted host, not the old one."""
+    flow = _make_flow(source=SOURCE_RECONFIGURE)
+    mock_create_entry = AsyncMock(return_value={"type": "create_entry"})
+    cast(Any, flow)._async_step_create_entry = mock_create_entry
+
+    result = asyncio.run(
+        flow.async_step_manual({CONF_HOST: "192.168.1.100", CONF_API_KEY: "secret"})
+    )
+
+    assert cast(dict[str, Any], result) == {"type": "create_entry"}
+    mock_create_entry.assert_awaited_once_with("192.168.1.100", "secret")
+
+
+def test_create_entry_updates_existing_entry_during_reconfigure() -> None:
+    """Reconfigure should update the existing entry, keeping its unique ID."""
+    flow = _make_flow(source=SOURCE_RECONFIGURE)
+    device_state = _FakeState()
+    fake_device = _FakeDevice("192.168.1.100", "new-secret", device_state)
+    reconfigure_entry = MagicMock()
+    cast(Any, flow)._get_reconfigure_entry = MagicMock(return_value=reconfigure_entry)
+    cast(Any, flow).async_update_reload_and_abort = MagicMock(
+        return_value={"type": "abort", "reason": "reconfigure_successful"}
+    )
+    cast(Any, flow).async_set_unique_id = AsyncMock()
+    cast(Any, flow)._abort_if_unique_id_mismatch = MagicMock()
+
+    with (
+        patch(
+            "custom_components.lametric_hass_local.config_flow.LaMetricDevice",
+            return_value=fake_device,
+        ),
+        patch(
+            "custom_components.lametric_hass_local.config_flow.async_get_clientsession",
+            return_value="session",
+        ),
+    ):
+        result = asyncio.run(
+            cast(Any, flow)._async_step_create_entry("192.168.1.100", "new-secret")
+        )
+
+    assert cast(dict[str, Any], result) == {
+        "type": "abort",
+        "reason": "reconfigure_successful",
+    }
+    cast(Any, flow).async_set_unique_id.assert_awaited_once_with(
+        device_state.serial_number, raise_on_progress=False
+    )
+    cast(Any, flow)._abort_if_unique_id_mismatch.assert_called_once_with()
+    fake_device.send_notification.assert_awaited_once()
+    cast(Any, flow).async_update_reload_and_abort.assert_called_once_with(
+        reconfigure_entry,
+        data_updates={CONF_HOST: "192.168.1.100", CONF_API_KEY: "new-secret"},
+    )
+
+
+# ── LaMetricOptionsFlowHandler (Private API pairing) ─────────────────────────
+
+
+def _make_options_flow(config_entry: MagicMock) -> tuple[Any, Any]:
+    """Build an options flow instance bound to a fake config entry.
+
+    ``config_entry`` is a property without a setter on the real HA base
+    class, so it is patched onto the handler's class instead of the instance.
+    """
+    from custom_components.lametric_hass_local.config_flow import (
+        LaMetricOptionsFlowHandler,
+    )
+
+    flow = LaMetricOptionsFlowHandler()
+    flow.hass = MagicMock()
+    # Create real asyncio tasks so the progress-step machinery (task.done(),
+    # task.result()) behaves like it does against the real hass.
+    flow.hass.async_create_task = MagicMock(
+        side_effect=lambda coro, **_: asyncio.ensure_future(coro)
+    )
+    patcher = patch.object(
+        LaMetricOptionsFlowHandler,
+        "config_entry",
+        new_callable=PropertyMock,
+        return_value=config_entry,
+    )
+    patcher.start()
+    return flow, patcher
+
+
+def _make_options_config_entry(**data: Any) -> MagicMock:
+    """Build a fake config entry with a mocked coordinator as runtime_data."""
+    from homeassistant.config_entries import ConfigEntryState
+    from lametric import DeviceModels
+
+    config_entry = MagicMock()
+    config_entry.data = data
+    config_entry.state = ConfigEntryState.LOADED
+    coordinator = MagicMock()
+    coordinator.data.model = DeviceModels.TIME
+    coordinator.private_device.request_login = AsyncMock()
+    coordinator.private_device.answer_login = AsyncMock()
+    coordinator.private_device.answer_login_color = AsyncMock()
+    coordinator.private_device.login_state = AsyncMock(return_value="in-progress")
+    coordinator.private_device.finish_login = AsyncMock()
+    config_entry.runtime_data = coordinator
+    return config_entry
+
+
+def test_async_get_options_flow_returns_handler() -> None:
+    """The config flow exposes an options flow for pairing the Private API."""
+    from custom_components.lametric_hass_local.config_flow import (
+        LaMetricOptionsFlowHandler,
+    )
+
+    options_flow = LaMetricConfigFlowHandler.async_get_options_flow(MagicMock())
+
+    assert isinstance(options_flow, LaMetricOptionsFlowHandler)

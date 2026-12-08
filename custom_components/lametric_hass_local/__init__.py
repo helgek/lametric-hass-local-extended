@@ -32,7 +32,12 @@ from .const import (
     LOGGER,
     PLATFORMS,
 )
-from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
+from .coordinator import (
+    LaMetricConfigEntry,
+    LaMetricCoordinator,
+    forget_cached_state,
+    sky_mask_store,
+)
 from .device_settings import NAMES as SETTING_NAMES
 from .device_settings import privacy_note_wanted, retired_settings
 from .effect_entities import (
@@ -65,6 +70,8 @@ async def async_setup_entry(
     coordinator = LaMetricCoordinator(hass, config_entry)
 
     await coordinator.async_config_entry_first_refresh()
+    if coordinator.data.model == DeviceModels.SKY:
+        await coordinator.async_load_mask_selection()
 
     config_entry.runtime_data = coordinator
 
@@ -362,6 +369,7 @@ async def _async_setup_app_settings(
         coordinator.data.display.on if coordinator.data is not None else None
     )
     app_settings.visible_ref = coordinator.visible_ref
+    app_settings.streaming = lambda: coordinator.streaming
     app_settings.on_login_rejected = lambda: _async_drop_portal_login(
         hass, config_entry
     )
@@ -627,3 +635,11 @@ async def async_unload_entry(
         await notify_async_reload(hass, DOMAIN)
 
     return unload_ok
+
+
+async def async_remove_entry(
+    hass: HomeAssistant, config_entry: LaMetricConfigEntry
+) -> None:
+    """Remove only this entry's saved streaming mask selection."""
+    forget_cached_state(hass, config_entry.entry_id)
+    await sky_mask_store(hass, config_entry.entry_id).async_remove()

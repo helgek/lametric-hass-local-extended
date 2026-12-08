@@ -14,6 +14,7 @@ from lametric import LaMetricApiError, LaMetricConnectionError
 from .const import DOMAIN
 from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
 from .entity import LaMetricEntity
+from .polling import Polling
 
 
 def _format_error_message(message: str | None, *, host: str, default: str) -> str:
@@ -105,7 +106,7 @@ def lametric_api_exception_handler[LaMetricEntityT: LaMetricEntity, **P, ReturnT
             except HomeAssistantError as error:
                 if isinstance(error.__cause__, LaMetricConnectionError):
                     lab = getattr(self.coordinator, "lab", None)
-                    if lab is not None and int(lab.get("tolerate_failures")) > 0:
+                    if isinstance(lab, Polling) and int(lab.get("tolerate_failures")):
                         # a failed command is one missed answer like a failed
                         # poll: let the next poll (with its tolerance) decide
                         # instead of making every entity unavailable at once

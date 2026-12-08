@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from homeassistant.components import persistent_notification
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -21,7 +21,7 @@ from .coordinator import (
 )
 from .device_settings import async_add_sacn_parts
 from .effect_entities import build_effect_entities, effect_settings_enabled
-from .entity import LaMetricEntity
+from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
 from .support_dump import async_create_dump
 
@@ -69,6 +69,15 @@ async def async_setup_entry(
     """Set up LaMetric button entities for a config entry."""
 
     coordinator = config_entry.runtime_data
+    serial_number = coordinator.data.serial_number
+    known = {f"{serial_number}-{description.key}" for description in BUTTONS}
+    async_cleanup_stale_entities(
+        hass,
+        config_entry,
+        Platform.BUTTON,
+        known,
+        {f"{serial_number}-{description.key}" for description in BUTTONS},
+    )
 
     async_add_entities(
         LaMetricButtonEntity(coordinator, description) for description in BUTTONS

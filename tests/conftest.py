@@ -102,4 +102,10 @@ def coordinator(device_state: DeviceState) -> MagicMock:
     mock.apps = {}
     mock.device.host = "192.168.1.100"
     mock.async_request_refresh = AsyncMock()
+    # SKY on and sACN off before something is shown (no-ops here)
+    mock.async_prepare_show = AsyncMock()
+    mock.async_ensure_on = AsyncMock()
+    mock.async_leave_dmx = AsyncMock()
+    mock.app_settings = None
+    mock.lab = None
     return mock

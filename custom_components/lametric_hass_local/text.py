@@ -6,12 +6,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-try:
-    import probatio as vol
-except ImportError:  # Home Assistant before 2026.11
-    import voluptuous as vol
+import probatio as vol
 from homeassistant.components.text import TextEntity, TextEntityDescription, TextMode
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import (
@@ -23,7 +20,7 @@ from lametric import DeviceState, LaMetricDevice
 from .coordinator import LaMetricConfigEntry, LaMetricCoordinator
 from .device_settings import device_setting_entities
 from .effect_entities import build_effect_entities, effect_settings_enabled
-from .entity import LaMetricEntity
+from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
 
 SERVICE_ADD_COLOR = "add_color"
@@ -73,6 +70,19 @@ async def async_setup_entry(
     """
 
     coordinator = config_entry.runtime_data
+    serial_number = coordinator.data.serial_number
+    known = {
+        f"{serial_number}-{description.key}"
+        for description in TEXTS
+        if description.available(coordinator.data)
+    }
+    async_cleanup_stale_entities(
+        hass,
+        config_entry,
+        Platform.TEXT,
+        known,
+        {f"{serial_number}-{description.key}" for description in TEXTS},
+    )
 
     async_add_entities(
         LaMetricTextEntity(

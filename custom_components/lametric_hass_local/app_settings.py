@@ -270,6 +270,8 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         self._write_locks: dict[str, asyncio.Lock] = {}
         self._settings_pages_tried = False
         self.display_on: Callable[[], bool | None] | None = None
+        # a stream runs: the SKY answers slowly, so nothing is read meanwhile
+        self.streaming: Callable[[], bool] = lambda: False
         # Turns the SKY on before something is shown (DMX input); settings
         # are written without turning it on
         self.before_show: Callable[[], Awaitable[None]] | None = None
@@ -736,6 +738,8 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         return fallback_metadata(package, self.titles.get(package, package), settings)
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
+        if self.streaming() and self.data is not None:
+            return self.data  # a stream runs: keep the settings as they are
         by_package: dict[str, set[str]] = defaultdict(set)
         for ref in self.selected:
             package, widget = split_ref(ref)
@@ -859,6 +863,7 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
     def async_request_full(self) -> None:
         """Read every effect on the next poll, starting now."""
         self._force_full = True
+        assert self.config_entry is not None
         self.config_entry.async_create_background_task(
             self.hass, self.async_request_refresh(), "lametric full refresh"
         )

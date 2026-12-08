@@ -143,3 +143,6 @@ def test_async_unload_entry_skips_reload_on_failure(
 
     assert result is False
     mock_reload.assert_not_awaited()
+
+
+# ── pairing issue ──────────────────────────────────────────────────────────────

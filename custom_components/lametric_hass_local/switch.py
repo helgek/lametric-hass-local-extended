@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from lametric import DeviceModels, DeviceState, LaMetricDevice
@@ -18,7 +18,7 @@ from .effect_entities import (
     build_effect_entities,
     effect_settings_enabled,
 )
-from .entity import LaMetricEntity
+from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
 
 
@@ -71,6 +71,19 @@ async def async_setup_entry(
     """
 
     coordinator = config_entry.runtime_data
+    serial_number = coordinator.data.serial_number
+    known = {
+        f"{serial_number}-{description.key}"
+        for description in SWITCHES
+        if description.available(coordinator.data)
+    }
+    async_cleanup_stale_entities(
+        hass,
+        config_entry,
+        Platform.SWITCH,
+        known,
+        {f"{serial_number}-{description.key}" for description in SWITCHES},
+    )
 
     async_add_entities(
         LaMetricSwitchEntity(

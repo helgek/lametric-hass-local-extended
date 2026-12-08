@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, CONF_HOST
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -128,6 +128,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self.mask_catalog_revision = 0
         self.selected_mask_id: str | None = None
         self._mask_store = sky_mask_store(hass, config_entry.entry_id)
+        self._prefetching_masks = False
         self._mask_selection_lock = asyncio.Lock()
         self._mask_catalog_lock = asyncio.Lock()
         self._layout_lock = asyncio.Lock()
@@ -288,6 +289,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self.device.cached_stream_state = None
         self.stream_frame = None
         await self.async_request_refresh()
+        if self.data is not None and self.data.model == DeviceModels.SKY:
+            self.async_schedule_mask_prefetch()
 
     async def async_refresh_stream_state(self) -> None:
         """Refresh the stream state without failing; keep the old one on errors."""
@@ -409,10 +412,45 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             self._mask_images.clear()
             self.mask_catalog_revision += 1
             self._last_mask_refresh = monotonic()
+            if not self._prefetching_masks:
+                self.async_schedule_mask_prefetch()
         return [
             {"id": identifier, "name": name}
             for identifier, (name, _) in self._mask_catalog.items()
         ]
+
+    async def async_prefetch_sky_masks(self) -> None:
+        """Download every mask while no stream runs (in the background).
+
+        Nothing can be read from the SKY during a stream, so a mask chosen
+        while one runs must already be here.
+        """
+        if self._prefetching_masks or self.streaming:
+            return
+        self._prefetching_masks = True
+        try:
+            await self.async_get_sky_masks()
+            for identifier in list(self._mask_catalog):
+                if self.streaming:
+                    return  # the next idle time continues
+                if identifier in self._mask_images:
+                    continue
+                try:
+                    await self.async_get_sky_mask_image(identifier)
+                except HomeAssistantError as error:
+                    LOGGER.debug("SKY mask %s not loaded: %s", identifier, error)
+                await asyncio.sleep(0.2)
+        except HomeAssistantError as error:
+            LOGGER.debug("SKY masks not loaded: %s", error)
+        finally:
+            self._prefetching_masks = False
+
+    @callback
+    def async_schedule_mask_prefetch(self) -> None:
+        """Load the masks soon, without waiting for it."""
+        self.hass.async_create_background_task(
+            self.async_prefetch_sky_masks(), "lametric sky masks"
+        )
 
     async def async_get_sky_mask(
         self, identifier: str, layout: SkyLayout, width: int, height: int

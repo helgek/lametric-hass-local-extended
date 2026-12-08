@@ -928,3 +928,37 @@ def test_streaming_rejects_uncached_layout_and_masks(
         asyncio.run(coro)
     cast(AsyncMock, coordinator.private_device.get_layout).assert_not_awaited()
     cast(AsyncMock, coordinator.private_device.get_panel_masks).assert_not_awaited()
+
+
+def test_masks_are_loaded_ahead_and_stop_for_a_stream(
+    device_state: DeviceState,
+) -> None:
+    """All masks are downloaded while idle; a stream interrupts the loading."""
+    device = _FakeDevice(state=device_state)
+    coordinator = _make_coordinator(device)
+    coordinator._last_mask_refresh = 0.0
+    coordinator._mask_catalog = {
+        "1": ("One", "/a.svg"),
+        "2": ("Two", "/b.svg"),
+        "3": ("Three", "/c.svg"),
+    }
+    coordinator.async_get_sky_masks = AsyncMock(return_value=[])
+    loaded: list[str] = []
+
+    async def load(identifier: str) -> bytes:
+        loaded.append(identifier)
+        coordinator._mask_images[identifier] = b"svg"
+        if identifier == "2":
+            coordinator.stream_active = True  # a stream starts meanwhile
+        return b"svg"
+
+    coordinator.async_get_sky_mask_image = load  # type: ignore[method-assign]
+    with patch(
+        "custom_components.lametric_local_extended.coordinator.asyncio.sleep",
+        AsyncMock(),
+    ):
+        asyncio.run(coordinator.async_prefetch_sky_masks())
+        assert loaded == ["1", "2"]
+        coordinator.stream_active = False
+        asyncio.run(coordinator.async_prefetch_sky_masks())
+    assert loaded == ["1", "2", "3"]

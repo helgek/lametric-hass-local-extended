@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.0.0b11 (unreleased)
+## 1.0.0b12 (unreleased)
+
+- Masks are downloaded ahead while no stream runs (after start, after each
+  stream, after the mask list is read again). Nothing can be read from the
+  SKY during a stream, so only masks shown before could be switched to
+  ("Device data is not cached; stop the stream before fetching it").
+
+## 1.0.0b11
 
 - From LaMetric Local (main, 8 Dec): the stream renderer runs on its own
   thread (no stutter while Home Assistant is busy); renderer options

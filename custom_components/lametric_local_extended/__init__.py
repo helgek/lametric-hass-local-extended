@@ -78,6 +78,8 @@ async def async_setup_entry(
     await coordinator.async_config_entry_first_refresh()
     if coordinator.data.model == DeviceModels.SKY:
         await coordinator.async_load_mask_selection()
+        # masks must be here before a stream: nothing can be read during one
+        coordinator.async_schedule_mask_prefetch()
 
     config_entry.runtime_data = coordinator
 

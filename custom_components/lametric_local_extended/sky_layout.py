@@ -158,13 +158,16 @@ def clock_intensities(
     layout: SkyLayout,
     now: datetime,
 ) -> tuple[list[int], int]:
-    """Return the clock's alpha per pixel-layout cell and the cell size in pixels."""
+    """Return the clock's alpha per pixel-layout cell and the cell size in pixels.
+
+    The canvas need not be a multiple of the pixel layout: with "scale" the
+    SKY stretches the canvas over its layout, so the cells are stretched the
+    same way (the size returned is then the rounded-down width of a cell).
+    """
     grid = layout.pixel
-    if width % grid.width or height % grid.height:
-        raise ValueError("Canvas does not align with the pixel layout")
-    unit = width // grid.width
-    if unit < 1 or height // grid.height != unit:
-        raise ValueError("Canvas does not align with the pixel layout")
+    if width < 1 or height < 1:
+        raise ValueError("Invalid stream canvas dimensions")
+    unit = max(1, width // grid.width)
 
     frame = layout.frame
     if frame is None:
@@ -231,13 +234,14 @@ def render_clock(
     """Draw a LaMetric-style clock over one complete canvas frame."""
     if len(rgb) != width * height * 3:
         raise ValueError("Frame size does not match the stream canvas")
-    intensities, unit = clock_intensities(width, height, layout, now)
+    intensities, _unit = clock_intensities(width, height, layout, now)
     grid = layout.pixel
 
     output = bytearray(rgb)
     for y in range(height):
+        row = (y * grid.height // height) * grid.width
         for x in range(width):
-            alpha = intensities[(y // unit) * grid.width + x // unit]
+            alpha = intensities[row + x * grid.width // width]
             if alpha:
                 offset = (y * width + x) * 3
                 for channel in range(3):

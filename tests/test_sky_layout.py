@@ -80,3 +80,15 @@ def test_clock_rejects_invalid_canvas_and_small_content_area() -> None:
         render_clock(b"", 16, 16, layout, when, (255, 255, 255))
     with pytest.raises(ValueError, match="too small"):
         render_clock(bytes(16 * 16 * 3), 16, 16, layout, when, (255, 255, 255))
+
+
+def test_clock_on_a_canvas_that_is_no_multiple_of_the_layout() -> None:
+    """A SKY can stream a canvas the pixel layout does not divide (90 x 44 for
+    a 16 x 16 layout here, 90 x 44 for 50 x 30 on a real SKY): the clock is
+    stretched like the canvas instead of failing.
+    """
+    layout = parse_layout(_layout({"x": 0, "y": 0, "width": 16, "height": 10}))
+    when = datetime(2026, 12, 6, 12, 34, 1, tzinfo=UTC)
+    frame = render_clock(bytes(90 * 44 * 3), 90, 44, layout, when, (255, 0, 0))
+    assert len(frame) == 90 * 44 * 3
+    assert any(frame[0::3])

@@ -181,7 +181,7 @@ class SkyRenderer:
     def _apply_clock(self, frame: Image.Image, now: datetime) -> Image.Image:
         assert self._layout is not None
         width, height = self._size
-        intensities, unit = clock_intensities(width, height, self._layout, now)
+        intensities, _unit = clock_intensities(width, height, self._layout, now)
         key = tuple(intensities)
         if key != self._clock_key or self._clock_alpha is None:
             grid = self._layout.pixel

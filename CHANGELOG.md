@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.0.0b6 (unreleased)
+## 1.0.0b7 (unreleased)
+
+- Stream renderer with clock failed with "Canvas does not align with the
+  pixel layout" on SKYs whose stream canvas is no multiple of their pixel
+  layout (e.g. 90 x 44 for 50 x 30): the clock is stretched like the canvas
+  now (from LaMetric Local 6.1.4).
+
+## 1.0.0b6
 
 - Streaming with a mask failed with "Invalid SKY mask: Panel is not a
   right-angled triangle" when the SKY's layout is stretched unevenly onto the

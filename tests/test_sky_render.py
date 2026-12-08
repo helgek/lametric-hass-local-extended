@@ -453,8 +453,8 @@ def test_gradient_blends_into_a_moving_scene_target() -> None:
 
 
 def test_renderer_refuses_to_start_when_the_first_frame_cannot_be_rendered() -> None:
-    layout = parse_layout(_layout({"x": 0, "y": 0, "width": 8, "height": 8}))
-    # 100 is not a multiple of the pixel grid, so the clock cannot be drawn.
+    # the content area is too small for the clock, so it cannot be drawn
+    layout = parse_layout(_layout({"x": 0, "y": 0, "width": 6, "height": 4}))
     effect = GradientEffect(100, 100, {"colors": [(1, 1, 1), (2, 2, 2)]})
     renderer = _renderer(effect, layout=layout, clock=True)
 

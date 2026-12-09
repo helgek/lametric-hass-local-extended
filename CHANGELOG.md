@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0b37 (unreleased)
+
+- The SKY light shows `effect_output` also while an sACN effect runs.
+
 ## 1.0.0b36 (unreleased)
 
 Breaking: effects have new actions (old ones removed).

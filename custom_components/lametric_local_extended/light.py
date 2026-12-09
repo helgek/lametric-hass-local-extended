@@ -640,7 +640,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         if self.coordinator.effect_output:
             sacn["effect_output"] = self.coordinator.effect_output
         if (sacn_renderer := self._sacn_renderer) is not None and sacn_renderer.running:
-            sacn = {
+            sacn |= {
                 "sacn_effect": self._sacn_effect_name,
                 "sacn_fps": sacn_renderer.fps,
                 "sacn_fps_sent": sacn_renderer.measured_fps,

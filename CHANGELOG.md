@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0b28 (unreleased)
+
+- Fix: 1.0.0b27 registered `start_sacn_effect` with a schema HA does not take
+  for entity actions, so the SKY light did not set up.
+
 ## 1.0.0b27 (unreleased)
 
 - New action `start_sacn_effect`: plays a stream effect (gif, fire, zones,

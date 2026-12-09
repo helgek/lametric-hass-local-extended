@@ -406,9 +406,11 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional("gif"): vol.Any(None, vol.Coerce(str)),
     vol.Optional("fit"): vol.In(list(GIF_FITS)),
 }
-START_RENDERER_SCHEMA = vol.Schema(
-    {vol.Required(CONF_STREAM_EFFECT): vol.In(list(EFFECTS)), **RENDERER_OPTIONS}
-)
+START_RENDERER_FIELDS: dict[Any, Any] = {
+    vol.Required(CONF_STREAM_EFFECT): vol.In(list(EFFECTS)),
+    **RENDERER_OPTIONS,
+}
+START_RENDERER_SCHEMA = vol.Schema(START_RENDERER_FIELDS)
 
 
 async def async_setup_entry(
@@ -491,7 +493,7 @@ async def async_setup_entry(
     )
     platform.async_register_entity_service("stop_sacn", {}, "_async_stop_sacn")
     platform.async_register_entity_service(
-        "start_sacn_effect", START_RENDERER_SCHEMA, "_async_start_sacn_effect"
+        "start_sacn_effect", START_RENDERER_FIELDS, "_async_start_sacn_effect"
     )
     platform.async_register_entity_service(
         SERVICE_UPDATE_STREAM_RENDERER,

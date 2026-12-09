@@ -189,6 +189,9 @@ def test_async_setup_entry_cleans_up_stale_light_for_non_sky_devices() -> None:
     assert mock_cleanup.call_args.args[3] == set()
 
 
+SACN_SERVICES = ("send_sacn_frame", "sacn_test_pattern", "stop_sacn")
+
+
 def test_async_setup_entry_adds_entity_and_registers_services() -> None:
     """SKY setup should add the light entity and entity services."""
     coordinator = _build_sky_coordinator()
@@ -210,6 +213,13 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
     assert isinstance(added_entities[0], LaMetricLightEntity)
 
     calls = platform.async_register_entity_service.call_args_list
+    sacn = [c for c in calls if c.args[0] in SACN_SERVICES]
+    assert [(c.args[0], c.args[2]) for c in sacn] == [
+        ("send_sacn_frame", "_async_send_sacn_frame"),
+        ("sacn_test_pattern", "_async_sacn_test_pattern"),
+        ("stop_sacn", "_async_stop_sacn"),
+    ]
+    calls = [c for c in calls if c.args[0] not in SACN_SERVICES]
     assert calls[-1].args[0] == "start_stream_template"
     assert calls[-1].args[2] == "_async_start_stream_template"
     assert calls[:-1] == [

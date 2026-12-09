@@ -524,3 +524,48 @@ start_stream_template:
       example: "107"
       selector:
         text:
+send_sacn_frame:
+  target:
+    entity:
+      integration: lametric_local_extended
+      domain: light
+  fields:
+    rgb_data:
+      required: true
+      example: "[[255,0,0],[0,255,0],[0,0,255],...]"
+      selector:
+        object:
+sacn_test_pattern:
+  target:
+    entity:
+      integration: lametric_local_extended
+      domain: light
+  fields:
+    pattern:
+      required: true
+      example: panels
+      selector:
+        select:
+          options:
+            - panels
+            - white
+            - checker
+            - gradient
+            - "off"
+    size:
+      required: false
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 32
+          mode: box
+    color:
+      required: false
+      selector:
+        color_rgb:
+stop_sacn:
+  target:
+    entity:
+      integration: lametric_local_extended
+      domain: light

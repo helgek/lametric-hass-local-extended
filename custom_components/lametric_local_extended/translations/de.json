@@ -721,6 +721,38 @@
                     "description": "Masken-ID aus get_sky_masks; none für keine."
                 }
             }
+        },
+        "send_sacn_frame": {
+            "description": "Ein RGB-Bild per sACN an den SKY senden (sACN an, Modus Matrix). Das Bild ist die Matrix (z. B. 110 x 74), Zeile für Zeile; es wird bis zum nächsten Bild oder stop_sacn wiederholt.",
+            "fields": {
+                "rgb_data": {
+                    "description": "Die Pixel der Matrix als Liste von [R, G, B], Zeile für Zeile.",
+                    "name": "RGB-Daten"
+                }
+            },
+            "name": "sACN-Bild senden"
+        },
+        "sacn_test_pattern": {
+            "description": "Ein Testmuster per sACN an den SKY senden (sACN an, Modus Matrix): panels (jedes Panel in eigener Farbe), white, checker, gradient oder off.",
+            "fields": {
+                "color": {
+                    "description": "Farbe für white und checker; Standard weiß.",
+                    "name": "Farbe"
+                },
+                "pattern": {
+                    "description": "panels, white, checker, gradient oder off.",
+                    "name": "Muster"
+                },
+                "size": {
+                    "description": "Kantenlänge der Schachbrett-Felder in Matrix-Pixeln.",
+                    "name": "Größe"
+                }
+            },
+            "name": "sACN-Testmuster"
+        },
+        "stop_sacn": {
+            "description": "Senden per sACN beenden; der SKY zeigt nichts, bis neue Daten kommen oder sACN ausgeschaltet wird.",
+            "name": "sACN stoppen"
         }
     },
     "selector": {

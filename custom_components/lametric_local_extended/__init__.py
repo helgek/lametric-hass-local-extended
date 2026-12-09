@@ -46,6 +46,7 @@ from .effect_entities import (
 )
 from .helpers import device_by_identifier
 from .private_api import LaMetricPrivateApi
+from .sacn import SacnSender
 from .services import async_setup_services
 from .setup_area import async_apply_setup_area, async_follow_parent_area
 from .takeover import async_restore_removed, async_take_over
@@ -643,6 +644,9 @@ async def async_unload_entry(
     hass: HomeAssistant, config_entry: LaMetricConfigEntry
 ) -> bool:
     """Unload all platforms for the given config entry."""
+    sender = getattr(config_entry.runtime_data, "sacn_sender", None)
+    if isinstance(sender, SacnSender):
+        await sender.async_stop()
 
     if unload_ok := await hass.config_entries.async_unload_platforms(
         config_entry, PLATFORMS

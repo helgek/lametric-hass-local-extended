@@ -45,6 +45,7 @@ from .const import (
     UPDATE_INTERVAL,
 )
 from .polling import Polling
+from .sacn import SacnSender
 from .sky_layout import SkyLayout, parse_layout, stream_grid
 from .sky_mask import rasterize_mask
 
@@ -93,6 +94,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
     _last_layout_refresh: float | None
     # Settings of selected SKY effects (private API); None when not configured.
     app_settings: SkyAppSettingsCoordinator | None = None
+    # sACN output (matrix mode), created on first use
+    sacn_sender: SacnSender | None = None
 
     def __init__(self, hass: HomeAssistant, config_entry: LaMetricConfigEntry) -> None:
         """Set up the LaMetric device client and coordinator."""

@@ -72,6 +72,14 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
+from .sacn import (
+    TEST_PATTERNS,
+    SacnSender,
+    frame_universes,
+    matrix_from_config,
+    panel_labels,
+    pattern_frame,
+)
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
 from .sky_gradient import GradientEffect
 from .sky_layout import render_clock, stream_grid
@@ -428,6 +436,21 @@ async def async_setup_entry(
         },
         "_async_send_stream_data",
     )
+    platform.async_register_entity_service(
+        "send_sacn_frame",
+        {vol.Required(CONF_STREAM_RGB_DATA): _coerce_rgb_data},
+        "_async_send_sacn_frame",
+    )
+    platform.async_register_entity_service(
+        "sacn_test_pattern",
+        {
+            vol.Required("pattern"): vol.In(TEST_PATTERNS),
+            vol.Optional("size", default=2): vol.All(int, vol.Range(min=1, max=32)),
+            vol.Optional("color"): _coerce_rgb_triplet,
+        },
+        "_async_sacn_test_pattern",
+    )
+    platform.async_register_entity_service("stop_sacn", {}, "_async_stop_sacn")
     platform.async_register_entity_service(
         SERVICE_UPDATE_STREAM_RENDERER,
         RENDERER_OPTIONS,
@@ -1105,6 +1128,74 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             if isinstance(error, ValueError):
                 raise ServiceValidationError(str(error)) from error
             raise
+
+    async def _async_sacn_matrix(self) -> Any:
+        """The SKY's sACN matrix (sACN must be on, mode Matrix)."""
+        settings = self.coordinator.app_settings
+        if settings is None:
+            raise ServiceValidationError("sACN needs the SKY's settings (private API)")
+        try:
+            return matrix_from_config(await settings._async_read_dmx())  # noqa: SLF001
+        except ValueError as error:
+            raise ServiceValidationError(
+                f"{error}: switch sACN on and set its mode to Matrix"
+            ) from error
+
+    async def _async_sacn_send(self, matrix: Any, rgb: bytes) -> None:
+        try:
+            universes = frame_universes(matrix, rgb)
+        except ValueError as error:
+            raise ServiceValidationError(str(error)) from error
+        sender = self.coordinator.sacn_sender
+        if sender is None or sender.host != self.coordinator.device.host:
+            if sender is not None:
+                await sender.async_stop()
+            sender = SacnSender(
+                self.coordinator.device.host, self.coordinator.config_entry.entry_id
+            )
+            self.coordinator.sacn_sender = sender
+        await sender.async_send(universes)
+
+    async def _async_send_sacn_frame(self, rgb_data: bytes) -> None:
+        """Send one RGB frame (matrix width x height, row by row) by sACN."""
+        matrix = await self._async_sacn_matrix()
+        await self._async_sacn_send(matrix, rgb_data)
+
+    async def _async_sacn_test_pattern(
+        self,
+        pattern: str,
+        size: int = 2,
+        color: tuple[int, int, int] | None = None,
+    ) -> None:
+        """Send a test pattern by sACN (panels, white, checker, gradient, off)."""
+        matrix = await self._async_sacn_matrix()
+        labels = None
+        if pattern == "panels":
+            layout = await self.coordinator.async_get_sky_layout()
+            raw = await self.coordinator.private_device.get_layout()
+            key = "triangulated" if matrix.triangle else "pixelated"
+            areas = ((raw.get("areas") or {}).get("freeform") or {}).get(key) or [{}]
+            area = areas[0] if isinstance(areas[0], dict) else {}
+            labels = panel_labels(
+                layout.triangle if matrix.triangle else layout.pixel,
+                matrix.width,
+                matrix.height,
+                (int(area.get("x") or 0), int(area.get("y") or 0)),
+            )
+        frame = pattern_frame(
+            pattern,
+            matrix.width,
+            matrix.height,
+            labels=labels,
+            size=size,
+            color=color or (255, 255, 255),
+        )
+        await self._async_sacn_send(matrix, frame)
+
+    async def _async_stop_sacn(self) -> None:
+        """Stop sending by sACN (the SKY then shows nothing until new data)."""
+        if self.coordinator.sacn_sender is not None:
+            await self.coordinator.sacn_sender.async_stop()
 
     async def _async_apply_stream_overlays(
         self,

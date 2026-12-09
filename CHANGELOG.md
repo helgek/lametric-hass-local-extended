@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0b23 (unreleased)
+
+- New effect `gif`: plays an animated picture (GIF, PNG, WebP) with its own
+  timing on the panels. Option `gif`: a LaMetric icon id, an http(s) URL,
+  `/local/...` (in /config/www) or a file under /config. Option `fit`:
+  `sprite` (pixel art 1:1 on the LED cells, in the largest well-covered
+  block of panels, made smaller until 80 % of it lands on panels), `fill`,
+  `tile` or `panels` (a copy in every panel); `size`, `speed`, `background`.
+  Without a picture a beating pixel heart plays.
+- Templates "Pixel art" and "Pixel art on every panel"; SKY Stream entities
+  Picture (text) and Picture fit (select).
+
 ## 1.0.0b22 (unreleased)
 
 - Starting a stream switches sACN/DMX input off first: while it is on the

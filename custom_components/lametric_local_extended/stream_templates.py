@@ -278,6 +278,9 @@ TEMPLATES: Final[dict[str, dict[str, Any]]] = {
     "Panel chase": {"effect": "panel_chase", "pattern": "chase"},
     "Panel wipe": {"effect": "panel_chase", "pattern": "wipe", "speed": 0.6},
     "Panel spiral": {"effect": "panel_chase", "pattern": "spiral"},
+    # ---- pictures ------------------------------------------------------------
+    "Pixel art": {"effect": "gif", "fit": "sprite"},
+    "Pixel art on every panel": {"effect": "gif", "fit": "panels"},
     # ---- animations and pixel effects ------------------------------------
     "Fireworks": {
         "effect": "fireworks",

@@ -39,6 +39,7 @@ from .const import DOMAIN, LOGGER
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS, PATTERNS
+from .sky_gif import GIF_FITS
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
 from .stream_templates import TEMPLATE_OFF, TEMPLATE_OPTIONS, TEMPLATES
 
@@ -408,6 +409,7 @@ def stream_selects(
         StreamLevelModeSelect(hass, coordinator),
         StreamFlameColorSelect(hass, coordinator),
         StreamPatternSelect(hass, coordinator),
+        StreamFitSelect(hass, coordinator),
         StreamDirectionSelect(hass, coordinator),
         StreamPreviewSelect(hass, coordinator),
     ]
@@ -966,6 +968,38 @@ class StreamTextSizeNumber(_OptionNumber):
 
 # ---------------------------------------------------------------------------
 # animation options
+
+
+class StreamFitSelect(_OptionSelect):
+    """How the picture of Pixel art lies on the panels."""
+
+    _key = "fit"
+    _option = "fit"
+    _default = "sprite"
+    _attr_icon = "mdi:fit-to-screen-outline"
+    _attr_options = list(GIF_FITS)
+
+
+class StreamPictureText(_LiveControl, TextEntity):
+    """The picture of Pixel art: file, /local/... path, URL or icon id."""
+
+    _key = "gif"
+    _attr_icon = "mdi:file-gif-box"
+    _attr_native_max = 255
+
+    @property
+    def available(self) -> bool:
+        """For the picture effect."""
+        return super().available and self._effect_takes("gif")
+
+    @property
+    def native_value(self) -> str | None:
+        """The source (empty: the built-in heart)."""
+        return str(self._options.get("gif") or "")
+
+    async def async_set_value(self, value: str) -> None:
+        """Show another picture."""
+        await self._update(gif=value.strip() or None)
 
 
 class StreamPatternSelect(_OptionSelect):

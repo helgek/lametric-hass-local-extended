@@ -271,3 +271,29 @@ def test_each_led_cell_lights_its_own_panel() -> None:
         shown = [geometry.labels.getpixel((int(x), int(y))) for x, y in centres]
         assert 0 not in shown  # no cell shows an unlit pixel
         assert shown.count(number) >= 30  # only a few share a pixel at the seam
+
+
+def test_gif_plays_on_the_panels() -> None:
+    from custom_components.lametric_local_extended.sky_gif import (
+        GIF_FITS,
+        GifEffect,
+    )
+
+    sprite = Image.new("RGBA", (16, 16), (255, 200, 0, 255))
+    second = Image.new("RGBA", (16, 16), (0, 0, 255, 255))
+    data = io.BytesIO()
+    sprite.save(data, "GIF", save_all=True, append_images=[second], duration=100)
+    for fit in GIF_FITS:
+        effect = GifEffect(W, H, {"gif_image": data.getvalue(), "fit": fit})
+        effect.grid = GRID
+        frame = effect.render(10.0)
+        assert frame.size == (W, H)
+        assert frame.getpixel((W // 2, 1)) == effect.background
+        assert _lit(frame) > 0
+    effect = GifEffect(W, H, {})  # the built-in heart
+    effect.grid = GRID
+    assert _lit(effect.render(1.0)) > 0
+    with pytest.raises(ValueError):
+        GifEffect(W, H, {"gif_image": b"not a picture"})
+    with pytest.raises(ValueError):
+        GifEffect(W, H, {"fit": "stretch"})

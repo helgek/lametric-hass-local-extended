@@ -547,6 +547,20 @@ start_stream_template:
       required: false
       selector:
         boolean:
+    gif:
+      required: false
+      example: "/local/sprites/mario.gif"
+      selector:
+        text:
+    fit:
+      required: false
+      selector:
+        select:
+          options:
+            - "sprite"
+            - "fill"
+            - "tile"
+            - "panels"
     mask:
       required: false
       example: "107"

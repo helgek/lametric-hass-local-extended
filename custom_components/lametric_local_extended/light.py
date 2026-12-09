@@ -74,7 +74,9 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
+from .picture_source import async_load_picture
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
+from .sky_gif import GIF_FITS, GifEffect
 from .sky_gradient import GradientEffect
 from .sky_layout import render_clock, stream_grid
 from .sky_motion import BreatheMotion, WavesMotion
@@ -101,6 +103,7 @@ EFFECTS: dict[str, type[SkyEffect]] = {
     "gradient": GradientEffect,
     **PIXEL_EFFECTS,
     **ANIMATIONS,
+    "gif": GifEffect,
 }
 MOTION_EFFECTS: dict[str, type[SkyMotion]] = {
     "waves": WavesMotion,
@@ -388,6 +391,9 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional("wind"): vol.All(vol.Coerce(float), vol.Range(min=-1, max=1)),
     vol.Optional("pattern"): vol.In(list(ALL_PATTERNS)),
     vol.Optional("direction"): vol.In(list(DIRECTIONS)),
+    # gif: a file under /config (or /local/...), an http(s) URL or an icon id
+    vol.Optional("gif"): vol.Any(None, vol.Coerce(str)),
+    vol.Optional("fit"): vol.In(list(GIF_FITS)),
 }
 START_RENDERER_SCHEMA = vol.Schema(
     {vol.Required(CONF_STREAM_EFFECT): vol.In(list(EFFECTS)), **RENDERER_OPTIONS}
@@ -725,6 +731,17 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             raise ServiceValidationError(f"Icon {icon_id} could not be loaded")
         options["icon_image"] = picture
 
+    async def _async_resolve_gif(self, options: dict[str, Any]) -> None:
+        """Load the picture of the gif effect (file, URL or icon id)."""
+        if "gif" not in options:
+            return
+        source = options["gif"]
+        options["gif_image"] = (
+            None
+            if source in (None, "")
+            else await async_load_picture(self.hass, str(source))
+        )
+
     def _canvas_size(self, render_mode: CanvasRenderMode | None) -> tuple[int, int]:
         """Return the frame size streamed for a render mode."""
         stream = self.coordinator.stream_state
@@ -772,6 +789,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         width, height = self._canvas_size(render_mode)
         shown_options = {**options}  # as given (icon id, not its picture)
         await self._async_resolve_icon(options)
+        await self._async_resolve_gif(options)
         try:
             check_frame_size(width, height)
             effect = EFFECTS[effect_name](width, height, options)
@@ -1078,6 +1096,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         if clock_color is not None and not (renderer.clock if clock is None else clock):
             raise ServiceValidationError("clock_color requires clock to be enabled")
         await self._async_resolve_icon(options)
+        await self._async_resolve_gif(options)
         if unsupported := set(options) - renderer.effect.OPTIONS:
             raise ServiceValidationError(
                 f"Unsupported options for this effect: {', '.join(sorted(unsupported))}"

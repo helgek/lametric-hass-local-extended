@@ -302,6 +302,9 @@
             },
             "stream_direction": {
                 "name": "Richtung"
+            },
+            "stream_fit": {
+                "name": "Bild-Anpassung"
             }
         },
         "sensor": {
@@ -337,6 +340,9 @@
         "text": {
             "stream_text": {
                 "name": "Text"
+            },
+            "stream_gif": {
+                "name": "Bild"
             }
         }
     },

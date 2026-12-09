@@ -22,7 +22,7 @@ from .device_settings import device_setting_entities
 from .effect_entities import build_effect_entities, effect_settings_enabled
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
-from .stream_device import StreamText
+from .stream_device import StreamPictureText, StreamText
 
 SERVICE_ADD_COLOR = "add_color"
 SERVICE_REMOVE_COLOR = "remove_color"
@@ -86,7 +86,9 @@ async def async_setup_entry(
     )
 
     if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
-        async_add_entities([StreamText(hass, coordinator)])
+        async_add_entities(
+            [StreamText(hass, coordinator), StreamPictureText(hass, coordinator)]
+        )
 
     async_add_entities(
         LaMetricTextEntity(

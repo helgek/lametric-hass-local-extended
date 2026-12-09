@@ -72,6 +72,7 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
+from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
 from .sky_gradient import GradientEffect
 from .sky_layout import render_clock
 from .sky_motion import BreatheMotion, WavesMotion
@@ -94,7 +95,11 @@ from .stream_templates import (
 )
 
 BRIGHTNESS_SCALE = (1, 100)
-EFFECTS: dict[str, type[SkyEffect]] = {"gradient": GradientEffect, **PIXEL_EFFECTS}
+EFFECTS: dict[str, type[SkyEffect]] = {
+    "gradient": GradientEffect,
+    **PIXEL_EFFECTS,
+    **ANIMATIONS,
+}
 MOTION_EFFECTS: dict[str, type[SkyMotion]] = {
     "waves": WavesMotion,
     "breathe": BreatheMotion,
@@ -347,6 +352,12 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional("flame_height"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
     vol.Optional("intensity"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
     vol.Optional("sparks"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    # animations (sky_animations)
+    vol.Optional("density"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    vol.Optional("size"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    vol.Optional("wind"): vol.All(vol.Coerce(float), vol.Range(min=-1, max=1)),
+    vol.Optional("pattern"): vol.In(list(ALL_PATTERNS)),
+    vol.Optional("direction"): vol.In(list(DIRECTIONS)),
 }
 START_RENDERER_SCHEMA = vol.Schema(
     {vol.Required(CONF_STREAM_EFFECT): vol.In(list(EFFECTS)), **RENDERER_OPTIONS}

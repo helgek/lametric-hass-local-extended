@@ -38,6 +38,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from .const import DOMAIN, LOGGER
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
+from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS, PATTERNS
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
 from .stream_templates import TEMPLATE_OFF, TEMPLATE_OPTIONS, TEMPLATES
 
@@ -162,6 +163,11 @@ class _LiveControl(StreamEntity):
             for key, value in options.items():
                 custom[key] = _plain(value)
             self.coordinator.save_stream_custom()
+
+    def _effect_value(self, option: str) -> Any:
+        """The running effect's current value of an option (None if unknown)."""
+        renderer = getattr(self.coordinator.stream_light, "_renderer", None)
+        return getattr(getattr(renderer, "effect", None), option, None)
 
     def _effect_takes(self, option: str) -> bool:
         renderer = getattr(self.coordinator.stream_light, "_renderer", None)
@@ -401,6 +407,8 @@ def stream_selects(
         StreamMusicPlayerSelect(hass, coordinator),
         StreamLevelModeSelect(hass, coordinator),
         StreamFlameColorSelect(hass, coordinator),
+        StreamPatternSelect(hass, coordinator),
+        StreamDirectionSelect(hass, coordinator),
         StreamPreviewSelect(hass, coordinator),
     ]
 
@@ -433,6 +441,9 @@ def stream_numbers(
         StreamSparksNumber(hass, coordinator),
         StreamTextPositionNumber(hass, coordinator),
         StreamTextSizeNumber(hass, coordinator),
+        StreamDensityNumber(hass, coordinator),
+        StreamSizeNumber(hass, coordinator),
+        StreamWindNumber(hass, coordinator),
     ]
 
 
@@ -716,9 +727,13 @@ class _OptionNumber(_LiveControl, NumberEntity):
 
     @property
     def native_value(self) -> float | None:
-        """The value."""
+        """The value (the running effect's own default until changed)."""
         value = self._options.get(self._option)
-        return float(value if value is not None else self._default) * self._scale
+        if value is None:
+            value = self._effect_value(self._option)
+        if not isinstance(value, int | float):
+            value = self._default
+        return float(value) * self._scale
 
     async def async_set_native_value(self, value: float) -> None:
         """Change the option."""
@@ -835,7 +850,8 @@ class _OptionSelect(_LiveControl, SelectEntity):
     @property
     def current_option(self) -> str | None:
         """The choice."""
-        return str(self._options.get(self._option) or self._default)
+        value = self._options.get(self._option) or self._effect_value(self._option)
+        return str(value) if value in self.options else self._default
 
     async def async_select_option(self, option: str) -> None:
         """Change it."""
@@ -943,6 +959,85 @@ class StreamTextSizeNumber(_OptionNumber):
     _scale = 100
     _attr_icon = "mdi:format-size"
     _attr_native_min_value = 5
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+# ---------------------------------------------------------------------------
+# animation options
+
+
+class StreamPatternSelect(_OptionSelect):
+    """The pattern of the running animation (its own choices)."""
+
+    _key = "pattern"
+    _option = "pattern"
+    _attr_icon = "mdi:shape-outline"
+
+    @property
+    def options(self) -> list[str]:
+        """The patterns of the running animation."""
+        renderer = getattr(self.coordinator.stream_light, "_renderer", None)
+        effect = getattr(renderer, "effect", None)
+        name = next(
+            (k for k, v in ANIMATIONS.items() if v is type(effect)), "panel_chase"
+        )
+        return list(PATTERNS.get(name, ALL_PATTERNS))
+
+    @property
+    def current_option(self) -> str | None:
+        """The pattern."""
+        value = self._options.get("pattern") or self._effect_value("pattern")
+        options = self.options
+        return str(value) if value in options else options[0]
+
+
+class StreamDirectionSelect(_OptionSelect):
+    """Which way the lights run."""
+
+    _key = "direction"
+    _option = "direction"
+    _default = "forward"
+    _attr_icon = "mdi:swap-horizontal"
+    _attr_options = list(DIRECTIONS)
+
+
+class _ShareNumber(_OptionNumber):
+    """A 0..100 % option."""
+
+    _scale = 100
+    _default = 0.5
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+class StreamDensityNumber(_ShareNumber):
+    """How many flakes, bubbles, fireflies, drops or flashes."""
+
+    _key = "density"
+    _option = "density"
+    _attr_icon = "mdi:dots-hexagon"
+
+
+class StreamSizeNumber(_ShareNumber):
+    """Size of flames, blobs, bubbles, shapes; spacing of the lights."""
+
+    _key = "size"
+    _option = "size"
+    _attr_icon = "mdi:resize"
+
+
+class StreamWindNumber(_OptionNumber):
+    """Wind: sideways drift (-100 left .. 100 right) or gusts of candles."""
+
+    _key = "wind"
+    _option = "wind"
+    _scale = 100
+    _attr_icon = "mdi:weather-windy"
+    _attr_native_min_value = -100
     _attr_native_max_value = 100
     _attr_native_step = 5
     _attr_native_unit_of_measurement = PERCENTAGE

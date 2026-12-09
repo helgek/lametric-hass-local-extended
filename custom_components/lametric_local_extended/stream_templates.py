@@ -242,6 +242,42 @@ TEMPLATES: Final[dict[str, dict[str, Any]]] = {
         "background": (10, 0, 20),
     },
     "Green fire": {"effect": "fire", "flame_color": "green", "background": (0, 10, 0)},
+    "Candles": {"effect": "candle", "flame_color": "orange"},
+    "Candles (windy)": {"effect": "candle", "wind": 0.8, "intensity": 0.6},
+    # ---- nature ------------------------------------------------------------
+    "Aurora": {"effect": "aurora"},
+    "Aurora (pink)": {
+        "effect": "aurora",
+        "colors": [(255, 60, 160), (160, 60, 255), (60, 120, 255)],
+    },
+    "Thunderstorm": {"effect": "storm"},
+    "Snowfall": {"effect": "snow"},
+    "Snow storm": {"effect": "snow", "density": 1.0, "wind": 0.7, "speed": 1.5},
+    "Fireflies": {"effect": "fireflies"},
+    "Ripples": {"effect": "water", "pattern": "ripples"},
+    "Pool": {"effect": "water", "pattern": "pool", "speed": 0.7},
+    # ---- flowing -----------------------------------------------------------
+    "Lava lamp": {"effect": "lava"},
+    "Lava lamp (blue)": {
+        "effect": "lava",
+        "colors": [(0, 140, 255), (0, 230, 200)],
+        "background": (10, 0, 50),
+    },
+    "Plasma": {"effect": "plasma", "speed": 0.6},
+    "Bubbles": {"effect": "bubbles"},
+    "Warp speed": {"effect": "warp"},
+    # ---- party and festive ------------------------------------------------
+    "Confetti": {"effect": "confetti"},
+    "Christmas lights": {"effect": "string_lights", "pattern": "twinkle"},
+    "Christmas lights (warm white)": {
+        "effect": "string_lights",
+        "pattern": "twinkle",
+        "colors": [(255, 170, 60)],
+    },
+    "Heartbeat": {"effect": "heartbeat", "bpm": 60},
+    "Panel chase": {"effect": "panel_chase", "pattern": "chase"},
+    "Panel wipe": {"effect": "panel_chase", "pattern": "wipe", "speed": 0.6},
+    "Panel spiral": {"effect": "panel_chase", "pattern": "spiral"},
     # ---- animations and pixel effects ------------------------------------
     "Fireworks": {
         "effect": "fireworks",

@@ -231,7 +231,7 @@
                 "name": "Flame height"
             },
             "stream_intensity": {
-                "name": "Flame intensity"
+                "name": "Intensity"
             },
             "stream_sparks": {
                 "name": "Sparks"
@@ -241,6 +241,15 @@
             },
             "stream_text_size": {
                 "name": "Text size"
+            },
+            "stream_density": {
+                "name": "Density"
+            },
+            "stream_size": {
+                "name": "Size"
+            },
+            "stream_wind": {
+                "name": "Wind"
             }
         },
         "select": {
@@ -296,6 +305,12 @@
             },
             "stream_flame_color": {
                 "name": "Flame colour"
+            },
+            "stream_pattern": {
+                "name": "Pattern"
+            },
+            "stream_direction": {
+                "name": "Direction"
             }
         },
         "sensor": {

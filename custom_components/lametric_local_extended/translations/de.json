@@ -231,7 +231,7 @@
                 "name": "Flammenhöhe"
             },
             "stream_intensity": {
-                "name": "Flammenstärke"
+                "name": "Intensität"
             },
             "stream_sparks": {
                 "name": "Funken"
@@ -241,6 +241,15 @@
             },
             "stream_text_size": {
                 "name": "Textgröße"
+            },
+            "stream_density": {
+                "name": "Dichte"
+            },
+            "stream_size": {
+                "name": "Größe"
+            },
+            "stream_wind": {
+                "name": "Wind"
             }
         },
         "select": {
@@ -287,6 +296,12 @@
             },
             "stream_flame_color": {
                 "name": "Flammenfarbe"
+            },
+            "stream_pattern": {
+                "name": "Muster"
+            },
+            "stream_direction": {
+                "name": "Richtung"
             }
         },
         "sensor": {

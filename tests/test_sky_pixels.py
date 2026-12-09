@@ -158,3 +158,54 @@ def test_template_previews() -> None:
     gif = render_template_gif(TEMPLATES["Fireworks"], layout, W, H, seconds=1)
     picture = Image.open(io.BytesIO(gif))
     assert picture.format == "GIF" and picture.n_frames >= 2
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "candle",
+        "aurora",
+        "lava",
+        "plasma",
+        "water",
+        "storm",
+        "snow",
+        "fireflies",
+        "warp",
+        "bubbles",
+        "confetti",
+        "string_lights",
+        "heartbeat",
+        "panel_chase",
+    ],
+)
+def test_animations_stay_inside_the_panels(name: str) -> None:
+    from custom_components.lametric_local_extended.sky_animations import (
+        ANIMATIONS,
+        PATTERNS,
+    )
+
+    for pattern in PATTERNS.get(name, (None,)):
+        options = {"pattern": pattern} if pattern else {}
+        effect = ANIMATIONS[name](W, H, options)
+        effect.grid = GRID
+        frame = None
+        for step in range(90):
+            frame = effect.render(100 + step / 30)
+        assert frame is not None and frame.size == (W, H)
+        assert frame.getpixel((W // 2, 1)) == effect.background
+    with pytest.raises(ValueError):
+        ANIMATIONS[name](W, H, {}).update({"density": 2})
+
+
+def test_animation_options_are_checked() -> None:
+    from custom_components.lametric_local_extended.sky_animations import ANIMATIONS
+
+    with pytest.raises(ValueError):
+        ANIMATIONS["water"](W, H, {"pattern": "chase"})
+    with pytest.raises(ValueError):
+        ANIMATIONS["snow"](W, H, {"wind": 3})
+    with pytest.raises(ValueError):
+        ANIMATIONS["panel_chase"](W, H, {"direction": "up"})
+    candle = ANIMATIONS["candle"](W, H, {"flame_color": "blue"})
+    assert candle.colors[0] == (0, 0, 70)

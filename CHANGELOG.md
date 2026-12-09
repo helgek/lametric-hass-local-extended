@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0b18 (unreleased)
+
+- 14 new animations, all inside the panels: `candle`, `aurora`, `lava`,
+  `plasma`, `water` (ripples / pool), `storm`, `snow` (settles at the
+  bottom), `fireflies`, `warp`, `bubbles`, `confetti`, `string_lights`
+  (twinkle / steady / chase / alternate / fade), `heartbeat` (bpm, level),
+  `panel_chase` (chase / wipe / bounce / spiral / random).
+- New options `density`, `size`, `wind`, `pattern`, `direction`; SKY Stream
+  entities Density, Size, Wind, Pattern, Direction (shown for the
+  animations that use them, with the animation's own defaults).
+- 21 new templates (Candles, Aurora, Thunderstorm, Snowfall, Fireflies,
+  Ripples, Pool, Lava lamp, Plasma, Bubbles, Warp speed, Confetti,
+  Christmas lights, Heartbeat, Panel chase / wipe / spiral, ...).
+- "Flame intensity" is now "Intensity" (also flicker and flash brightness).
+
 ## 1.0.0b17 (unreleased)
 
 - Effects follow the SKY's panel arrangement: *Level* fills each panel

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import Callable, Mapping
 from typing import Any, cast
@@ -29,6 +30,7 @@ from homeassistant.util.color import brightness_to_value, value_to_brightness
 from lametric import (
     DeviceModels,
     LaMetricApiError,
+    LaMetricConnectionError,
     StreamConfig,
 )
 from lametric.const import CanvasRenderMode
@@ -115,6 +117,34 @@ LIGHTS = [
         translation_key="sky_light",
     )
 ]
+
+
+async def _async_stream_refusal(device: Any, config: StreamConfig) -> str | None:
+    """Ask again for a refused stream start and return the device's answer.
+
+    The client keeps only the HTTP status of a refused start; the body says
+    why (e.g. a mode the SKY is in). Should the second try succeed, the
+    stream is stopped again at once.
+    """
+    try:
+        session = device._get_session()  # noqa: SLF001
+        url = f"https://{device.host}:4343/api/v2/device/stream/start"
+        async with asyncio.timeout(10):
+            async with session.put(
+                url,
+                auth=aiohttp.BasicAuth("dev", device.api_key),
+                headers={"Accept": "application/json"},
+                json=config.to_dict(),
+                ssl=device._ssl_param,  # noqa: SLF001
+            ) as response:
+                body = (await response.text()).strip()
+                if response.status < 400:
+                    await device.stop_stream()
+                    return "a second try was accepted (stopped again)"
+                return f"{response.status} {body[:500]}" if body else None
+    except Exception as error:  # noqa: BLE001 - only an explanation
+        LOGGER.debug("Stream refusal not read: %s", error)
+        return None
 
 
 def _coerce_stream_config(value: object) -> StreamConfig:
@@ -618,11 +648,26 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         await self._async_stop_renderer(resume=False)
         # Pause before the device switches to streaming: a poll in that moment
         # would time out and mark the entities unavailable.
+        # While sACN/DMX input is on the SKY refuses a stream (400 Bad Request)
+        try:
+            await self.coordinator.async_leave_dmx()
+        except (LaMetricApiError, HomeAssistantError) as error:
+            LOGGER.debug("sACN not switched off before streaming: %s", error)
         await self.coordinator.async_set_stream_active(True)
         try:
             session_id = await self.coordinator.device.start_stream(
                 stream_config=config
             )
+        except LaMetricApiError as error:
+            self._stream_session_id = None
+            self._stream_render_mode = None
+            reason = None
+            if not isinstance(error, LaMetricConnectionError):
+                reason = await _async_stream_refusal(self.coordinator.device, config)
+            await self.coordinator.async_set_stream_active(False)
+            if reason:
+                raise LaMetricApiError(f"{error} - the SKY says: {reason}") from error
+            raise
         except Exception:
             self._stream_session_id = None
             self._stream_render_mode = None

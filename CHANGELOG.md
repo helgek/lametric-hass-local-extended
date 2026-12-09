@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b22 (unreleased)
+
+- Starting a stream switches sACN/DMX input off first: while it is on the
+  SKY refuses every stream with 400 Bad Request.
+- A refused stream start now reports the SKY's own answer (the body of the
+  refusal), not only the HTTP status.
+
 ## 1.0.0b21 (unreleased)
 
 - Errors from the device now carry its own answer (e.g. why a stream could

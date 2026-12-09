@@ -12,7 +12,7 @@ from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from lametric import LaMetricDevice
+from lametric import DeviceModels, LaMetricDevice
 
 from .api_check import async_check_api
 from .coordinator import (
@@ -23,6 +23,7 @@ from .device_settings import async_add_sacn_parts
 from .effect_entities import build_effect_entities, effect_settings_enabled
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
+from .stream_device import stream_buttons
 from .support_dump import async_create_dump
 
 
@@ -82,6 +83,8 @@ async def async_setup_entry(
     async_add_entities(
         LaMetricButtonEntity(coordinator, description) for description in BUTTONS
     )
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+        async_add_entities(stream_buttons(hass, coordinator))
 
     if not effect_settings_enabled(config_entry):
         return

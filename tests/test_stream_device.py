@@ -105,3 +105,61 @@ def test_source_sensor() -> None:
     assert sensor.extra_state_attributes["template"] == "Music"
     coordinator.streaming = False
     assert sensor.native_value == "off"
+
+
+def test_colours_change_live_and_are_kept_for_the_template() -> None:
+    from custom_components.lametric_local_extended.stream_device import (
+        StreamColorLight,
+    )
+
+    coordinator = _coordinator()
+    coordinator.stream_controls["colors"] = [[255, 0, 0], [0, 0, 255]]
+    coordinator.stream_custom = {}
+    coordinator.stream_light._renderer.effect.OPTIONS = frozenset({"colors"})
+    hass = MagicMock()
+    with patch("custom_components.lametric_local_extended.stream_device.dr.async_get"):
+        second = StreamColorLight(hass, coordinator, 1)
+        third = StreamColorLight(hass, coordinator, 2)
+    assert second.rgb_color == (0, 0, 255) and not third.is_on
+    asyncio.run(third.async_turn_on(rgb_color=(0, 255, 0)))
+    update = coordinator.stream_light._async_update_stream_renderer
+    assert update.await_args.kwargs["colors"] == [(255, 0, 0), (0, 0, 255), (0, 255, 0)]
+    # kept for the running template ("Music")
+    assert coordinator.stream_custom["Music"]["colors"] == [
+        [255, 0, 0],
+        [0, 0, 255],
+        [0, 255, 0],
+    ]
+    coordinator.save_stream_custom.assert_called()
+    # a gradient keeps two colours
+    try:
+        asyncio.run(second.async_turn_off())
+    except Exception as error:  # noqa: BLE001
+        assert "at least 2" in str(error)
+    else:
+        raise AssertionError("removing below two colours must fail")
+
+
+def test_music_player_and_start_button() -> None:
+    from custom_components.lametric_local_extended.stream_device import (
+        StreamMusicPlayerSelect,
+        StreamStartButton,
+    )
+
+    coordinator = _coordinator()
+    coordinator.stream_custom = {"_settings": {"last_template": "Fireworks"}}
+    select = _make(StreamMusicPlayerSelect, coordinator)
+    select.hass = MagicMock()
+    select.hass.states.async_entity_ids.return_value = [
+        "media_player.spotify",
+        "media_player.sonos",
+    ]
+    select.async_write_ha_state = MagicMock()
+    assert select.current_option == "media_player.spotify"
+    asyncio.run(select.async_select_option("media_player.sonos"))
+    assert (
+        coordinator.stream_custom["_settings"]["music_player"] == "media_player.sonos"
+    )
+    button = _make(StreamStartButton, coordinator)
+    asyncio.run(button.async_press())
+    coordinator.stream_light.async_start_template.assert_awaited_with("Fireworks")

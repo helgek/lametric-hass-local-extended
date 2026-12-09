@@ -157,6 +157,15 @@
             },
             "previous_app": {
                 "name": "Vorherige App"
+            },
+            "stream_start": {
+                "name": "Starten"
+            },
+            "stream_stop": {
+                "name": "Stoppen"
+            },
+            "stream_reset": {
+                "name": "Vorlage zurücksetzen"
             }
         },
         "image": {
@@ -180,7 +189,17 @@
                 "name": "Vorschau"
             }
         },
-        "light": {},
+        "light": {
+            "stream_light": {
+                "name": "Stream"
+            },
+            "stream_color": {
+                "name": "Farbe {number}"
+            },
+            "stream_background": {
+                "name": "Hintergrund"
+            }
+        },
         "number": {
             "brightness": {
                 "name": "Helligkeit"
@@ -193,6 +212,21 @@
             },
             "stream_wave_duration": {
                 "name": "Wellendauer"
+            },
+            "stream_speed": {
+                "name": "Tempo"
+            },
+            "stream_transition": {
+                "name": "Übergang"
+            },
+            "stream_level": {
+                "name": "Pegel"
+            },
+            "stream_bpm": {
+                "name": "Takt"
+            },
+            "stream_icon": {
+                "name": "Symbol"
             }
         },
         "select": {
@@ -227,6 +261,9 @@
             },
             "stream_clock_color": {
                 "name": "Uhrfarbe"
+            },
+            "stream_music_player": {
+                "name": "Musik-Player"
             }
         },
         "sensor": {
@@ -252,6 +289,16 @@
             },
             "stream_sparkle": {
                 "name": "Funkeln"
+            }
+        },
+        "binary_sensor": {
+            "stream_active": {
+                "name": "Aktiv"
+            }
+        },
+        "text": {
+            "stream_text": {
+                "name": "Text"
             }
         }
     },

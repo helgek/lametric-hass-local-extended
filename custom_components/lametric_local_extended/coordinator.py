@@ -109,6 +109,11 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self.stream_source: str | None = None
         self.stream_template: str | None = None
         self.stream_controls: dict[str, Any] = {}
+        # changes made with the SKY Stream device, per template (kept)
+        self.stream_custom: dict[str, dict[str, Any]] = {}
+        self._stream_custom_store: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.stream_custom.{config_entry.entry_id}"
+        )
         self.device = LaMetricDevice(
             host=config_entry.data[CONF_HOST],
             api_key=config_entry.data[CONF_API_KEY],
@@ -721,6 +726,19 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 if widget.visible:
                     return f"{app.id}|{widget_id}"
         return None
+
+    async def async_load_stream_custom(self) -> None:
+        """Load the template changes made with the SKY Stream device."""
+        stored = await self._stream_custom_store.async_load()
+        self.stream_custom = {
+            key: value
+            for key, value in (stored or {}).items()
+            if isinstance(value, dict)
+        }
+
+    def save_stream_custom(self) -> None:
+        """Keep the template changes (written shortly after)."""
+        self._stream_custom_store.async_delay_save(lambda: self.stream_custom, 2)
 
     async def async_read_visible_ref(self) -> str | None:
         """Read which effect is on screen now (not from the last poll)."""

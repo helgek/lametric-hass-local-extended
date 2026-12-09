@@ -85,6 +85,7 @@ from .sky_render import (
     SkyRenderer,
     check_frame_size,
 )
+from .stream_device import stream_lights
 from .stream_templates import (
     SOURCE_SCRIPT,
     SOURCE_TEMPLATE,
@@ -364,6 +365,7 @@ async def async_setup_entry(
     async_add_entities(
         LaMetricLightEntity(coordinator, description) for description in LIGHTS
     )
+    async_add_entities(stream_lights(hass, coordinator))  # "SKY Stream" device
 
     platform = async_get_current_platform()
     platform.async_register_entity_service(
@@ -699,6 +701,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         fading_spec = options.pop(CONF_STREAM_FADING_PIXELS, None)
         effect_name = options.pop(CONF_STREAM_EFFECT)
         width, height = self._canvas_size(render_mode)
+        shown_options = {**options}  # as given (icon id, not its picture)
         await self._async_resolve_icon(options)
         try:
             check_frame_size(width, height)
@@ -721,6 +724,9 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         return {
             "name": effect_name,
             "colors": options.get(CONF_STREAM_COLORS),
+            "effect_options": shown_options,
+            "motion_spec": motion_spec,
+            "fading_spec": fading_spec,
             "follows_mask": mask is None,
             "effect": effect,
             "fps": fps,
@@ -741,6 +747,9 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         name = prepared.pop("name")
         follows_mask = prepared.pop("follows_mask", False)
         colors = prepared.pop("colors", None)
+        effect_options = prepared.pop("effect_options", {})
+        motion_spec = prepared.pop("motion_spec", None)
+        fading_spec = prepared.pop("fading_spec", None)
         try:
             renderer = SkyRenderer(
                 self.hass,
@@ -768,6 +777,9 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             "sparkle": prepared.get("fading_pixels") is not None,
             "gradient_angle": getattr(prepared["effect"], "_angle", None),
             "wave_seconds": getattr(prepared.get("motion"), "wave_seconds", None),
+            "options": dict(effect_options),
+            "motion": motion_spec,
+            "fading_pixels": fading_spec,
         }
         triangle = self._stream_render_mode == CanvasRenderMode.TRIANGLE
 
@@ -914,6 +926,21 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             controls["gradient_angle"] = options[CONF_STREAM_GRADIENT_ANGLE]
         if CONF_STREAM_COLORS in options:
             controls["colors"] = [list(color) for color in options[CONF_STREAM_COLORS]]
+        if CONF_STREAM_MOTION in options:
+            controls["motion"] = options[CONF_STREAM_MOTION]
+        if CONF_STREAM_FADING_PIXELS in options:
+            controls["fading_pixels"] = options[CONF_STREAM_FADING_PIXELS]
+        shown = controls.setdefault("options", {})
+        for key, value in options.items():
+            if key not in (
+                CONF_STREAM_CLOCK,
+                CONF_STREAM_CLOCK_COLOR,
+                CONF_STREAM_MASK,
+                CONF_STREAM_FPS,
+                CONF_STREAM_MOTION,
+                CONF_STREAM_FADING_PIXELS,
+            ):
+                shown[key] = value
         self.coordinator.async_update_listeners()
 
     async def async_start_template(
@@ -929,7 +956,10 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             return
         if template not in TEMPLATES:
             raise ServiceValidationError(f"Unknown stream template: {template}")
-        options = dict(TEMPLATES[template])
+        options = {
+            **TEMPLATES[template],
+            **self.coordinator.stream_custom.get(template, {}),
+        }
         mask = options.pop("mask", _OMITTED)
         # the template's own values are checked like an action's; the
         # overrides come from an action and are checked already
@@ -957,6 +987,10 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             raise HomeAssistantError(result.get("message", "Stream not started"))
         self.coordinator.stream_source = source
         self.coordinator.stream_template = template
+        settings = self.coordinator.stream_custom.setdefault("_settings", {})
+        if settings.get("last_template") != template:
+            settings["last_template"] = template
+            self.coordinator.save_stream_custom()
         self.coordinator.async_update_listeners()
 
     async def _async_start_stream_template(

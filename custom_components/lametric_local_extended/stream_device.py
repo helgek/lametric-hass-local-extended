@@ -10,13 +10,28 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
+from homeassistant.components.button import ButtonEntity
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_EFFECT,
+    ATTR_RGB_COLOR,
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
+)
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.const import UnitOfTime
+from homeassistant.components.text import TextEntity
+from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 
@@ -24,7 +39,11 @@ from .const import DOMAIN
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
-from .stream_templates import TEMPLATE_OFF, TEMPLATE_OPTIONS
+from .stream_templates import TEMPLATE_OFF, TEMPLATE_OPTIONS, TEMPLATES
+
+SETTINGS_KEY: Final = "_settings"  # not a template: music player, last template
+DEFAULT_TEMPLATE: Final = "Starry sky"
+COLOR_SLOTS: Final = 6
 
 STREAM_DEVICE_SUFFIX: Final = "stream"
 
@@ -48,11 +67,16 @@ def stream_device_info(
     serial = coordinator.data.serial_number
     entry_id = coordinator.config_entry.entry_id if coordinator.config_entry else None
     parent_id = None
+    area_name = None
     if entry_id is not None:
         parent = dr.async_get(hass).async_get_or_create(
             config_entry_id=entry_id, identifiers={(DOMAIN, serial)}
         )
         parent_id = parent.id
+        if parent.area_id and (
+            area := ar.async_get(hass).async_get_area(parent.area_id)
+        ):
+            area_name = area.name
     info = DeviceInfo(
         identifiers={(DOMAIN, f"{serial}-{STREAM_DEVICE_SUFFIX}")},
         name=f"{coordinator.data.name} Stream",
@@ -61,7 +85,25 @@ def stream_device_info(
     )
     if parent_id is not None:
         info["via_device_id"] = parent_id
+    if area_name is not None:
+        info["suggested_area"] = area_name
     return info
+
+
+def _plain(value: Any) -> Any:
+    """An option as stored (JSON): motion (name, options) as one object."""
+    if isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], dict):
+        return {"effect": value[0], **value[1]}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
+
+
+def stream_settings(coordinator: LaMetricCoordinator) -> dict[str, Any]:
+    """Settings of the stream device that are no template (kept)."""
+    return coordinator.stream_custom.setdefault(SETTINGS_KEY, {})
 
 
 class StreamEntity(LaMetricEntity):
@@ -107,7 +149,23 @@ class _LiveControl(StreamEntity):
         return super().available and self._running
 
     async def _update(self, **options: Any) -> None:
+        """Change the running stream and keep the change for its template."""
         await self._light._async_update_stream_renderer(**options)  # noqa: SLF001
+        template = self.coordinator.stream_template
+        if template in TEMPLATES:
+            custom = self.coordinator.stream_custom.setdefault(template, {})
+            for key, value in options.items():
+                custom[key] = _plain(value)
+            self.coordinator.save_stream_custom()
+
+    def _effect_takes(self, option: str) -> bool:
+        renderer = getattr(self.coordinator.stream_light, "_renderer", None)
+        effect = getattr(renderer, "effect", None)
+        return option in getattr(effect, "OPTIONS", ())
+
+    @property
+    def _options(self) -> dict[str, Any]:
+        return self._controls.get("options") or {}
 
 
 class StreamTemplateSelect(StreamEntity, SelectEntity):
@@ -335,6 +393,7 @@ def stream_selects(
     return [
         StreamTemplateSelect(hass, coordinator),
         StreamClockColorSelect(hass, coordinator),
+        StreamMusicPlayerSelect(hass, coordinator),
     ]
 
 
@@ -356,4 +415,389 @@ def stream_numbers(
     return [
         StreamAngleNumber(hass, coordinator),
         StreamWaveDurationNumber(hass, coordinator),
+        StreamSpeedNumber(hass, coordinator),
+        StreamTransitionNumber(hass, coordinator),
+        StreamLevelNumber(hass, coordinator),
+        StreamBeatNumber(hass, coordinator),
+        StreamIconNumber(hass, coordinator),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# standard parts (as the apps / effects have them)
+
+
+class StreamActiveSensor(StreamEntity, BinarySensorEntity):
+    """On while the SKY streams."""
+
+    _key = "active"
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+
+    @property
+    def is_on(self) -> bool:
+        """Whether a stream runs."""
+        return bool(self.coordinator.streaming)
+
+
+class StreamStartButton(StreamEntity, ButtonEntity):
+    """Start the template chosen last (Starry sky at first)."""
+
+    _key = "start"
+    _attr_icon = "mdi:play-circle-outline"
+
+    async def async_press(self) -> None:
+        """Start the stream."""
+        template = stream_settings(self.coordinator).get("last_template")
+        await self._light.async_start_template(
+            template if template in TEMPLATES else DEFAULT_TEMPLATE
+        )
+
+
+class StreamStopButton(StreamEntity, ButtonEntity):
+    """Stop the stream: the SKY shows its apps again."""
+
+    _key = "stop"
+    _attr_icon = "mdi:stop-circle-outline"
+
+    async def async_press(self) -> None:
+        """Stop the stream."""
+        await self._light.async_start_template(TEMPLATE_OFF)
+
+
+class StreamResetButton(StreamEntity, ButtonEntity):
+    """Forget the changes of the running template (its own look again)."""
+
+    _key = "reset"
+    _attr_icon = "mdi:restore"
+
+    @property
+    def available(self) -> bool:
+        """Only for a running template."""
+        return super().available and self.coordinator.stream_template in TEMPLATES
+
+    async def async_press(self) -> None:
+        """Drop the changes and start the template again."""
+        template = self.coordinator.stream_template
+        if template not in TEMPLATES:
+            return
+        self.coordinator.stream_custom.pop(template, None)
+        self.coordinator.save_stream_custom()
+        source = self.coordinator.stream_source or "template"
+        await self._light.async_start_template(template, source)
+
+
+class StreamLight(StreamEntity, LightEntity):
+    """The stream as a light: on = a template runs, effect = the template."""
+
+    _key = "light"
+    _attr_icon = "mdi:led-strip-variant"
+    _attr_color_mode = ColorMode.BRIGHTNESS
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+    _attr_supported_features = LightEntityFeature.EFFECT
+    _attr_effect_list = list(TEMPLATES)
+
+    @property
+    def is_on(self) -> bool:
+        """A stream runs."""
+        return bool(self.coordinator.streaming)
+
+    @property
+    def effect(self) -> str | None:
+        """The template."""
+        return self.coordinator.stream_template if self.is_on else None
+
+    @property
+    def brightness(self) -> int | None:
+        """The SKY's brightness."""
+        return getattr(self.coordinator.stream_light, "brightness", None)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start a template (the one given, the running or the last one)."""
+        if ATTR_BRIGHTNESS in kwargs:
+            await self._light.async_turn_on(brightness=kwargs[ATTR_BRIGHTNESS])
+        template = kwargs.get(ATTR_EFFECT)
+        if template is None and self.is_on and ATTR_BRIGHTNESS in kwargs:
+            return  # only the brightness
+        if template is None:
+            last = stream_settings(self.coordinator).get("last_template")
+            template = last if last in TEMPLATES else DEFAULT_TEMPLATE
+        await self._light.async_start_template(template)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop the stream."""
+        await self._light.async_start_template(TEMPLATE_OFF)
+
+
+class StreamMusicPlayerSelect(StreamEntity, SelectEntity):
+    """The player whose music the music templates follow (automations read it)."""
+
+    _key = "music_player"
+    _attr_icon = "mdi:speaker"
+
+    @property
+    def options(self) -> list[str]:
+        """Every media player of Home Assistant."""
+        players = sorted(self.hass.states.async_entity_ids("media_player"))
+        current = stream_settings(self.coordinator).get("music_player")
+        if current and current not in players:
+            players.insert(0, current)
+        return players or ["none"]
+
+    @property
+    def current_option(self) -> str | None:
+        """The chosen player (media_player.spotify until one is chosen)."""
+        chosen = stream_settings(self.coordinator).get("music_player")
+        if chosen:
+            return str(chosen)
+        return (
+            "media_player.spotify" if "media_player.spotify" in self.options else None
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        """Keep the choice."""
+        stream_settings(self.coordinator)["music_player"] = option
+        self.coordinator.save_stream_custom()
+        self.async_write_ha_state()
+
+
+# ---------------------------------------------------------------------------
+# changing the look (kept per template)
+
+
+class StreamColorLight(_LiveControl, LightEntity):
+    """One colour of the running stream (gradient stop, zone, text, ...)."""
+
+    _attr_color_mode = ColorMode.RGB
+    _attr_supported_color_modes = {ColorMode.RGB}
+
+    def __init__(
+        self, hass: HomeAssistant, coordinator: LaMetricCoordinator, slot: int
+    ) -> None:
+        """Colour number slot + 1."""
+        self._slot = slot
+        self._key = f"color_{slot + 1}"
+        super().__init__(hass, coordinator)
+        self._attr_translation_key = "stream_color"
+        self._attr_translation_placeholders = {"number": str(slot + 1)}
+
+    @property
+    def _colors(self) -> list[list[int]]:
+        return [list(color) for color in (self._controls.get("colors") or [])]
+
+    @property
+    def available(self) -> bool:
+        """For effects with colours."""
+        return super().available and self._effect_takes("colors")
+
+    @property
+    def is_on(self) -> bool:
+        """The stream has this many colours."""
+        return self._slot < len(self._colors)
+
+    @property
+    def rgb_color(self) -> tuple[int, int, int] | None:
+        """The colour."""
+        colors = self._colors
+        if self._slot >= len(colors):
+            return None
+        r, g, b = colors[self._slot]
+        return (int(r), int(g), int(b))
+
+    @property
+    def brightness(self) -> int | None:
+        """Shown as part of the colour."""
+        return 255 if self.is_on else None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Set (or add) this colour."""
+        colors = self._colors
+        rgb = list(kwargs.get(ATTR_RGB_COLOR) or self.rgb_color or (255, 255, 255))
+        if ATTR_BRIGHTNESS in kwargs:
+            factor = kwargs[ATTR_BRIGHTNESS] / 255
+            rgb = [round(channel * factor) for channel in rgb]
+        while len(colors) <= self._slot:
+            colors.append(rgb)
+        colors[self._slot] = rgb
+        await self._update(colors=[tuple(color) for color in colors])
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Remove this colour (a gradient keeps two)."""
+        colors = self._colors
+        least = 2 if self._controls.get("effect") == "gradient" else 1
+        if self._slot >= len(colors) or len(colors) <= least:
+            raise HomeAssistantError(f"The stream needs at least {least} colours")
+        del colors[self._slot]
+        await self._update(colors=[tuple(color) for color in colors])
+
+
+class StreamBackgroundLight(_LiveControl, LightEntity):
+    """Background colour of the pixel effects (text, rain, ...)."""
+
+    _key = "background"
+    _attr_color_mode = ColorMode.RGB
+    _attr_supported_color_modes = {ColorMode.RGB}
+
+    @property
+    def available(self) -> bool:
+        """For effects with a background."""
+        return super().available and self._effect_takes("background")
+
+    @property
+    def is_on(self) -> bool:
+        """A background that is not black."""
+        return any(self.rgb_color or (0, 0, 0))
+
+    @property
+    def rgb_color(self) -> tuple[int, int, int] | None:
+        """The background colour."""
+        color = self._options.get("background") or (0, 0, 0)
+        return (int(color[0]), int(color[1]), int(color[2]))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Set the background."""
+        rgb = list(kwargs.get(ATTR_RGB_COLOR) or self.rgb_color or (0, 0, 40))
+        if ATTR_BRIGHTNESS in kwargs:
+            rgb = [round(c * kwargs[ATTR_BRIGHTNESS] / 255) for c in rgb]
+        await self._update(background=tuple(rgb))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Black background."""
+        await self._update(background=(0, 0, 0))
+
+
+class StreamText(_LiveControl, TextEntity):
+    """Text of the Text template."""
+
+    _key = "text"
+    _attr_icon = "mdi:format-text"
+    _attr_native_max = 200
+
+    @property
+    def available(self) -> bool:
+        """For the text effect."""
+        return super().available and self._effect_takes("text")
+
+    @property
+    def native_value(self) -> str | None:
+        """The text."""
+        return str(self._options.get("text", ""))
+
+    async def async_set_value(self, value: str) -> None:
+        """Show another text."""
+        await self._update(text=value)
+
+
+class _OptionNumber(_LiveControl, NumberEntity):
+    """A number option of the running effect."""
+
+    _option = ""
+    _takes = ""
+    _default: float = 0
+    _scale: float = 1  # shown value = option * scale
+    _attr_mode = NumberMode.SLIDER
+
+    @property
+    def available(self) -> bool:
+        """For effects with this option."""
+        return super().available and self._effect_takes(self._takes or self._option)
+
+    @property
+    def native_value(self) -> float | None:
+        """The value."""
+        value = self._options.get(self._option)
+        return float(value if value is not None else self._default) * self._scale
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the option."""
+        await self._update(**{self._option: value / self._scale})
+
+
+class StreamSpeedNumber(_OptionNumber):
+    """Speed of text and animations (1 = normal)."""
+
+    _key = "speed"
+    _option = "speed"
+    _default = 1.0
+    _attr_icon = "mdi:speedometer"
+    _attr_native_min_value = 0.05
+    _attr_native_max_value = 5
+    _attr_native_step = 0.05
+
+
+class StreamTransitionNumber(_OptionNumber):
+    """How long colour changes take."""
+
+    _key = "transition"
+    _option = "transition"
+    _default = 1.0
+    _attr_icon = "mdi:transition"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 30
+    _attr_native_step = 0.5
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+
+
+class StreamLevelNumber(_OptionNumber):
+    """Level of the Level template."""
+
+    _key = "level"
+    _option = "level"
+    _default = 0.5
+    _scale = 100
+    _attr_icon = "mdi:equalizer"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+class StreamBeatNumber(_OptionNumber):
+    """Beat of the Level template."""
+
+    _key = "bpm"
+    _option = "bpm"
+    _default = 110
+    _attr_icon = "mdi:metronome"
+    _attr_native_min_value = 30
+    _attr_native_max_value = 240
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "bpm"
+
+
+class StreamIconNumber(_OptionNumber):
+    """Icon (id of the icon library) before the text; 0 = none."""
+
+    _key = "icon"
+    _option = "icon"
+    _takes = "icon_image"
+    _attr_icon = "mdi:emoticon-outline"
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = 999999
+    _attr_native_step = 1
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Show this icon (0: none)."""
+        await self._update(icon=int(value) if value else None)
+
+
+def stream_lights(
+    hass: HomeAssistant, coordinator: LaMetricCoordinator
+) -> list[LightEntity]:
+    """Lights of the stream device."""
+    return [
+        StreamLight(hass, coordinator),
+        *(StreamColorLight(hass, coordinator, slot) for slot in range(COLOR_SLOTS)),
+        StreamBackgroundLight(hass, coordinator),
+    ]
+
+
+def stream_buttons(
+    hass: HomeAssistant, coordinator: LaMetricCoordinator
+) -> list[ButtonEntity]:
+    """Buttons of the stream device."""
+    return [
+        StreamStartButton(hass, coordinator),
+        StreamStopButton(hass, coordinator),
+        StreamResetButton(hass, coordinator),
     ]

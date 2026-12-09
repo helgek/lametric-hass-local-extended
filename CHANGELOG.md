@@ -1,6 +1,20 @@
 # Changelog
 
-## 1.0.0b14 (unreleased)
+## 1.0.0b15 (unreleased)
+
+- SKY Stream device: the parts the apps / effects have as well — light
+  **Stream** (on = a template runs, effect = template, brightness),
+  **Active**, buttons **Start** (the template chosen last) and **Stop**.
+- Changing the look of a template, kept per template (button **Reset
+  template** forgets it): lights **Colour 1**–**6** (set, add, remove colours
+  of gradients, zones, text, animations) and **Background**, text **Text**,
+  numbers **Speed**, **Transition**, **Level**, **Beat** and **Icon**; only
+  the ones the running effect uses are available.
+- Select **Music player**: the player the music templates and automations
+  follow (any media player).
+- The SKY Stream device gets the SKY's area when it is created.
+
+## 1.0.0b14
 
 - The SKY no longer switches to Flags of the World on a start of Home
   Assistant: asking an app for its flag list brings it to the screen, so

@@ -157,6 +157,15 @@
             },
             "previous_app": {
                 "name": "Previous app / effect"
+            },
+            "stream_start": {
+                "name": "Start"
+            },
+            "stream_stop": {
+                "name": "Stop"
+            },
+            "stream_reset": {
+                "name": "Reset template"
             }
         },
         "image": {
@@ -180,7 +189,17 @@
                 "name": "Preview"
             }
         },
-        "light": {},
+        "light": {
+            "stream_light": {
+                "name": "Stream"
+            },
+            "stream_color": {
+                "name": "Colour {number}"
+            },
+            "stream_background": {
+                "name": "Background"
+            }
+        },
         "number": {
             "brightness": {
                 "name": "Brightness"
@@ -193,6 +212,21 @@
             },
             "stream_wave_duration": {
                 "name": "Wave duration"
+            },
+            "stream_speed": {
+                "name": "Speed"
+            },
+            "stream_transition": {
+                "name": "Transition"
+            },
+            "stream_level": {
+                "name": "Level"
+            },
+            "stream_bpm": {
+                "name": "Beat"
+            },
+            "stream_icon": {
+                "name": "Icon"
             }
         },
         "select": {
@@ -236,6 +270,9 @@
             },
             "stream_clock_color": {
                 "name": "Clock colour"
+            },
+            "stream_music_player": {
+                "name": "Music player"
             }
         },
         "sensor": {
@@ -270,6 +307,16 @@
             },
             "stream_sparkle": {
                 "name": "Sparkle"
+            }
+        },
+        "binary_sensor": {
+            "stream_active": {
+                "name": "Active"
+            }
+        },
+        "text": {
+            "stream_text": {
+                "name": "Text"
             }
         }
     },

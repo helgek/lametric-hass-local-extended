@@ -203,8 +203,9 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
     ):
         asyncio.run(async_setup_entry(MagicMock(), config_entry, add_entities))
 
-    add_entities.assert_called_once()
-    added_entities = list(add_entities.call_args.args[0])
+    # the SKY's light, then the lights of the "SKY Stream" device
+    assert add_entities.call_count == 2
+    added_entities = list(add_entities.call_args_list[0].args[0])
     assert len(added_entities) == 1
     assert isinstance(added_entities[0], LaMetricLightEntity)
 

@@ -76,14 +76,12 @@ from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
 from .picture_source import async_load_picture
 from .sacn import (
-    SEAM_SHIFTS,
     TEST_PATTERNS,
     SacnSender,
     frame_universes,
     matrix_from_config,
     panel_labels,
     pattern_frame,
-    shift_vertical_seams,
 )
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
 from .sky_gif import GIF_FITS, GifEffect
@@ -485,7 +483,6 @@ async def async_setup_entry(
             vol.Required("pattern"): vol.In(TEST_PATTERNS),
             vol.Optional("size", default=2): vol.All(int, vol.Range(min=1, max=32)),
             vol.Optional("color"): _coerce_rgb_triplet,
-            vol.Optional("seam_shift", default="none"): vol.In(SEAM_SHIFTS),
         },
         "_async_sacn_test_pattern",
     )
@@ -1239,7 +1236,6 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         pattern: str,
         size: int = 2,
         color: tuple[int, int, int] | None = None,
-        seam_shift: str = "none",
     ) -> None:
         """Send a test pattern by sACN (panels, white, checker, gradient, off)."""
         matrix = await self._async_sacn_matrix()
@@ -1256,7 +1252,6 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 matrix.height,
                 (int(area.get("x") or 0), int(area.get("y") or 0)),
             )
-            labels = shift_vertical_seams(labels, seam_shift)
         frame = pattern_frame(
             pattern,
             matrix.width,

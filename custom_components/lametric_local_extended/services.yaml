@@ -606,16 +606,6 @@ sacn_test_pattern:
       required: false
       selector:
         color_rgb:
-    seam_shift:
-      required: false
-      default: none
-      selector:
-        select:
-          options:
-            - none
-            - even
-            - odd
-            - all
 stop_sacn:
   target:
     entity:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b26 (unreleased)
+
+- sACN panels pattern: the zigzag at vertical panel edges is gone. The
+  column left of a vertical edge now belongs to the right panel, as its LED
+  cells sample it (measured on the SKY with 1.0.0b25). The calibration
+  option `seam_shift` is removed again.
+
 ## 1.0.0b25 (unreleased)
 
 - `sacn_test_pattern`: option `seam_shift` (none, even, odd, all) moves

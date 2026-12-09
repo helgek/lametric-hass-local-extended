@@ -35,7 +35,6 @@ _ACN_ID = b"ASC-E1.17\x00\x00\x00"
 _OPTION_TERMINATED = 0x40
 
 TEST_PATTERNS = ("panels", "white", "checker", "gradient", "off")
-SEAM_SHIFTS = ("none", "even", "odd", "all")
 
 PANEL_COLORS: tuple[tuple[int, int, int], ...] = (
     (255, 99, 71),
@@ -195,37 +194,30 @@ def panel_labels(
         draw.polygon(
             [(point.x - ox, point.y - oy) for point in panel.vertexes], fill=index + 1
         )
-    return labels
+    return _fix_vertical_seams(labels)
 
 
-def shift_vertical_seams(labels: Image.Image, rows: str) -> Image.Image:
-    """Move vertical panel edges one pixel to the left on some rows.
+def _fix_vertical_seams(labels: Image.Image) -> Image.Image:
+    """Give the column left of a vertical panel edge to the right panel.
 
-    ``rows``: "none", "even", "odd" or "all". Only edges that stay in the same
-    column over three rows count as vertical (diagonal edges are kept).
-    Calibration for where the LED cells beside a vertical edge sample.
+    The polygon fill puts the edge column into the left panel, but the LED
+    cells of the right panel sample it (seen on the SKY as a zigzag at
+    vertical edges). Only edges that stay in the same column over three rows
+    count as vertical; diagonal edges are kept.
     """
-    if rows == "none":
-        return labels
     width, height = labels.size
-    data = bytearray(labels.tobytes())
-    source = bytes(data)
-
-    def at(x: int, y: int) -> int:
-        return source[y * width + x] if 0 <= y < height else 0
+    source = labels.tobytes()
+    data = bytearray(source)
 
     def edge(x: int, y: int) -> bool:
-        left, right = at(x - 1, y), at(x, y)
+        if not 0 <= y < height:
+            return False
+        left, right = source[y * width + x - 1], source[y * width + x]
         return bool(left and right and left != right)
 
     for y in range(height):
-        if rows == "even" and y % 2 or rows == "odd" and not y % 2:
-            continue
         for x in range(1, width):
-            vertical = edge(x, y) and (
-                (y > 0 and edge(x, y - 1)) or (y < height - 1 and edge(x, y + 1))
-            )
-            if vertical:
+            if edge(x, y) and (edge(x, y - 1) or edge(x, y + 1)):
                 data[y * width + x - 1] = source[y * width + x]
     return Image.frombytes("L", (width, height), bytes(data))
 

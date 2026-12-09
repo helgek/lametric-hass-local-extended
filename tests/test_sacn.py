@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from PIL import Image
 
 from custom_components.lametric_local_extended.sacn import (
     UNIVERSE_SLOTS,
@@ -158,10 +159,8 @@ def test_sender_sends_keeps_alive_and_terminates(monkeypatch) -> None:
     assert packets[0][112] == 0
 
 
-def test_vertical_seams_shift_on_chosen_rows() -> None:
-    from PIL import Image
-
-    from custom_components.lametric_local_extended.sacn import shift_vertical_seams
+def test_panel_labels_give_vertical_edge_column_to_right_panel() -> None:
+    from custom_components.lametric_local_extended.sacn import _fix_vertical_seams
 
     # two panels meeting on a vertical edge at x = 2, a diagonal edge below
     rows = [
@@ -171,11 +170,6 @@ def test_vertical_seams_shift_on_chosen_rows() -> None:
         [1, 2, 2, 2],
     ]
     labels = Image.frombytes("L", (4, 4), bytes(v for row in rows for v in row))
-    even = shift_vertical_seams(labels, "even")
-    assert [even.getpixel((1, y)) for y in range(3)] == [2, 1, 2]
-    assert shift_vertical_seams(labels, "none") is labels
-    assert [shift_vertical_seams(labels, "all").getpixel((1, y)) for y in range(3)] == [
-        2,
-        2,
-        2,
-    ]
+    fixed = _fix_vertical_seams(labels)
+    assert [fixed.getpixel((1, y)) for y in range(4)] == [2, 2, 2, 2]
+    assert [fixed.getpixel((0, y)) for y in range(4)] == [1, 1, 1, 1]

@@ -1,6 +1,16 @@
 # Changelog
 
-## 1.0.0b15 (unreleased)
+## 1.0.0b16 (unreleased)
+
+- A running stream shows everywhere: sensor *Active app / effect* says
+  "Stream: <template>" (attributes stream_source / stream_template), the
+  apps' / effects' *Active* sensors are off, the SKY light shows no effect,
+  the displayed-images preview is empty.
+- *Stream preview* also on the SKY device itself; the layout preview
+  (panels and streaming mask, now *Layout and mask*) moved to the SKY Stream
+  device.
+
+## 1.0.0b15
 
 - SKY Stream device: the parts the apps / effects have as well — light
   **Stream** (on = a template runs, effect = template, brightness),

@@ -39,19 +39,22 @@ async def async_setup_entry(
     coordinator = config_entry.runtime_data
     unique_id = f"{coordinator.data.serial_number}-sky_preview"
     stream_id = f"{coordinator.data.serial_number}-stream_preview"
+    sky_stream_id = f"{coordinator.data.serial_number}-stream_preview_sky"
     is_sky = coordinator.data.model == DeviceModels.SKY
     async_cleanup_stale_entities(
         hass,
         config_entry,
         Platform.IMAGE,
-        {unique_id, stream_id} if is_sky else set(),
-        {unique_id, stream_id},
+        {unique_id, stream_id, sky_stream_id} if is_sky else set(),
+        {unique_id, stream_id, sky_stream_id},
     )
     if is_sky:
         async_add_entities(
             [
                 LaMetricSkyPreview(hass, coordinator),
                 LaMetricStreamPreview(hass, coordinator),
+                # the same picture on the SKY itself
+                LaMetricStreamPreview(hass, coordinator, on_sky=True),
             ]
         )
     app_settings = coordinator.app_settings
@@ -75,6 +78,8 @@ class LaMetricSkyPreview(LaMetricEntity, ImageEntity):
         LaMetricEntity.__init__(self, coordinator)
         ImageEntity.__init__(self, hass)
         self._attr_unique_id = f"{coordinator.data.serial_number}-sky_preview"
+        # belongs to the stream: panels and the streaming mask
+        self._attr_device_info = stream_device_info(hass, coordinator)
         self._image: bytes | None = None
         self._plain_image: bytes | None = None
         self._plain_layout: SkyLayout | None = None
@@ -211,12 +216,22 @@ class LaMetricStreamPreview(LaMetricEntity, ImageEntity):
     _attr_translation_key = "stream_preview"
     _attr_content_type = "image/png"
 
-    def __init__(self, hass: HomeAssistant, coordinator: LaMetricCoordinator) -> None:
-        """No picture until the layout is known."""
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        coordinator: LaMetricCoordinator,
+        on_sky: bool = False,
+    ) -> None:
+        """No picture until the layout is known; on the stream device or the SKY."""
         LaMetricEntity.__init__(self, coordinator)
         ImageEntity.__init__(self, hass)
-        self._attr_unique_id = f"{coordinator.data.serial_number}-stream_preview"
-        self._attr_device_info = stream_device_info(hass, coordinator)
+        serial = coordinator.data.serial_number
+        if on_sky:
+            self._attr_unique_id = f"{serial}-stream_preview_sky"
+            self._attr_translation_key = "stream_preview_sky"
+        else:
+            self._attr_unique_id = f"{serial}-stream_preview"
+            self._attr_device_info = stream_device_info(hass, coordinator)
         self._image: bytes | None = None
         self._shown: object = False  # the frame data shown (None: dark panels)
         self._busy = False

@@ -163,3 +163,20 @@ def test_music_player_and_start_button() -> None:
     button = _make(StreamStartButton, coordinator)
     asyncio.run(button.async_press())
     coordinator.stream_light.async_start_template.assert_awaited_with("Fireworks")
+
+
+def test_active_effect_sensor_shows_the_stream() -> None:
+    from custom_components.lametric_local_extended.sensor import (
+        LaMetricActiveEffectSensor,
+    )
+
+    coordinator = _coordinator()
+    coordinator.dmx_active = False
+    sensor = LaMetricActiveEffectSensor(coordinator)
+    assert sensor.native_value == "Stream: Music"
+    assert sensor.extra_state_attributes == {
+        "stream_source": "music",
+        "stream_template": "Music",
+    }
+    coordinator.stream_template = None
+    assert sensor.native_value == "Stream"

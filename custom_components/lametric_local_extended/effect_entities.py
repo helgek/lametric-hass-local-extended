@@ -805,7 +805,7 @@ def displayed_images(parent: LaMetricCoordinator) -> list[tuple[str, str]] | Non
     The SKY does not report which of several GIFs is showing at the moment.
     """
     settings_coordinator = parent.app_settings
-    if settings_coordinator is None or parent.dmx_active:
+    if settings_coordinator is None or parent.dmx_active or parent.streaming:
         return None
     ref = parent.visible_ref()
     if ref is None:
@@ -3197,8 +3197,8 @@ class EffectActiveSensor(_EffectStateEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Whether the widget is visible right now (never while DMX is on)."""
-        if self.coordinator.dmx_active:
+        """Whether the widget is visible right now (never during DMX / a stream)."""
+        if self.coordinator.dmx_active or self.coordinator.streaming:
             return False
         visible: bool | None = self.coordinator.is_widget_visible(
             self._app_id, self._widget_id

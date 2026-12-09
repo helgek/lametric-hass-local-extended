@@ -35,7 +35,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import DOMAIN
+from .const import DOMAIN, LOGGER
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
@@ -68,10 +68,15 @@ def stream_device_info(
     entry_id = coordinator.config_entry.entry_id if coordinator.config_entry else None
     parent_id = None
     area_name = None
+    parent = None
     if entry_id is not None:
-        parent = dr.async_get(hass).async_get_or_create(
-            config_entry_id=entry_id, identifiers={(DOMAIN, serial)}
-        )
+        try:
+            parent = dr.async_get(hass).async_get_or_create(
+                config_entry_id=entry_id, identifiers={(DOMAIN, serial)}
+            )
+        except HomeAssistantError as error:  # entry not (yet) known
+            LOGGER.debug("SKY device for the stream device not found: %s", error)
+    if parent is not None:
         parent_id = parent.id
         if parent.area_id and (
             area := ar.async_get(hass).async_get_area(parent.area_id)

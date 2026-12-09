@@ -247,6 +247,9 @@ class LaMetricActiveEffectSensor(LaMetricEntity, SensorEntity):
         """Name of the visible effect (clones numbered like the effect devices)."""
         if self.coordinator.dmx_active:
             return DMX_STATE
+        if self.coordinator.streaming:
+            template = self.coordinator.stream_template
+            return f"Stream: {template}" if template else "Stream"
         visible = self._visible()
         if visible is None:
             return None
@@ -258,6 +261,11 @@ class LaMetricActiveEffectSensor(LaMetricEntity, SensorEntity):
         """Package and widget of the visible effect."""
         if self.coordinator.dmx_active:
             return {}
+        if self.coordinator.streaming:
+            return {
+                "stream_source": self.coordinator.stream_source,
+                "stream_template": self.coordinator.stream_template,
+            }
         visible = self._visible()
         return {"package": visible[0], "widget": visible[1]} if visible else {}
 

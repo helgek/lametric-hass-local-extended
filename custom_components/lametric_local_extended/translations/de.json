@@ -170,23 +170,13 @@
         },
         "image": {
             "sky_preview": {
-                "name": "SKY-Layoutvorschau",
-                "state_attributes": {
-                    "selected_mask_id": {
-                        "name": "Ausgewählte Masken-ID"
-                    },
-                    "preview_status": {
-                        "name": "Vorschau-Status",
-                        "state": {
-                            "loading": "Wird geladen",
-                            "layout_unavailable": "Layout nicht verfügbar",
-                            "mask_unavailable": "Maske nicht verfügbar"
-                        }
-                    }
-                }
+                "name": "Layout und Maske"
             },
             "stream_preview": {
                 "name": "Vorschau"
+            },
+            "stream_preview_sky": {
+                "name": "Stream-Vorschau"
             }
         },
         "light": {

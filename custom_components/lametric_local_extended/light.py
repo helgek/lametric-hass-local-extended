@@ -473,7 +473,9 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
 
     @property
     def effect(self) -> str | None:
-        """The effect on screen."""
+        """The effect on screen (none while the SKY streams)."""
+        if self.coordinator.streaming:
+            return None
         visible = self.coordinator.visible_ref()
         return self._effects().get(visible) if visible else None
 

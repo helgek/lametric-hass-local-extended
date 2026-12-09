@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0b34 (unreleased)
+
+- Divoom gallery, no account needed: the new action `find_divoom_art`
+  searches the online gallery of the Divoom app (by word or category) for
+  16x16 and 32x32 pixel art; each result carries a `gif` value. As `gif`
+  source `divoom:<FileId>` shows an artwork, `divoom:search:<word>` and
+  `divoom:category:<name>` pick one at random. Artworks are decoded here
+  (formats 8, 9, 17, 18, after servoom / apixoo) and kept on disk; searches
+  are cached 15 minutes (the service allows about 30 requests a minute).
+  New requirement: `lzallright` (LZO for 32x32 artworks).
+
 ## 1.0.0b33 (unreleased)
 
 - sACN effects reach their frame rate: the 48 packets of a frame are sent

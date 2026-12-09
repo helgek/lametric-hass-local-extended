@@ -4,6 +4,8 @@ Sources (as given in the ``gif`` option):
 
 - ``87`` - an icon of the LaMetric icon gallery (by its id)
 - ``https://...`` - downloaded (at most MAX_BYTES)
+- ``divoom:<FileId>`` - an artwork of the Divoom gallery (16x16 or 32x32);
+  ``divoom:search:cat`` / ``divoom:category:nature`` pick one at random
 - ``/local/sprites/heart.gif`` - a file in ``/config/www``
 - ``sprites/heart.gif`` or ``/config/sprites/heart.gif`` - a file under the
   configuration folder (or another folder allowed in ``allowlist_external_dirs``)
@@ -18,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .divoom import SOURCE_PREFIX, divoom_gallery
 from .icon_library import _read_all, icon_library
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -28,6 +31,8 @@ async def async_load_picture(hass: HomeAssistant, source: str) -> bytes:
     source = source.strip()
     if source.isdigit():
         return await _async_icon(hass, int(source))
+    if source.startswith(SOURCE_PREFIX):
+        return await divoom_gallery(hass).async_picture(source)
     if source.startswith(("http://", "https://")):
         return await _async_download(hass, source)
     return await hass.async_add_executor_job(_read_file, hass, source)

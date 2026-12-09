@@ -839,6 +839,36 @@
                 }
             },
             "name": "Start sACN effect"
+        },
+        "find_divoom_art": {
+            "name": "Find Divoom art",
+            "description": "Search the Divoom online gallery (pixel art of the Divoom app; no account needed) for 16x16 and 32x32 artworks. Each result has a gif value (divoom:<FileId>) for the gif effect; divoom:search:<word> or divoom:category:<name> as gif picks one at random. About 30 requests a minute are allowed.",
+            "fields": {
+                "query": {
+                    "name": "Search",
+                    "description": "Words to search for, e.g. cat, car, weather."
+                },
+                "category": {
+                    "name": "Category",
+                    "description": "A gallery tab instead of a search."
+                },
+                "sizes": {
+                    "name": "Sizes",
+                    "description": "Artwork sizes in pixels (one pixel is one LED cell)."
+                },
+                "animated": {
+                    "name": "Animated",
+                    "description": "Only animations (on) or only stills (off)."
+                },
+                "popular": {
+                    "name": "Popular first",
+                    "description": "Most liked first; off: newest first."
+                },
+                "limit": {
+                    "name": "Most artworks",
+                    "description": "How many to return (1-100)."
+                }
+            }
         }
     },
     "selector": {

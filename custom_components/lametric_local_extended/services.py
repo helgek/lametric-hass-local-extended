@@ -58,10 +58,13 @@ from .const import (
     SERVICE_UPDATE_WIDGET_SETTINGS,
 )
 from .coordinator import LaMetricCoordinator
+from .divoom import CATEGORIES as DIVOOM_CATEGORIES
+from .divoom import divoom_gallery
 from .helpers import async_get_coordinator_by_device_id, async_handle_lametric_call
 from .icon_library import icon_library
 
 SERVICE_FIND_ICONS = "find_icons"
+SERVICE_FIND_DIVOOM_ART = "find_divoom_art"
 
 
 def icon_library_allowed(hass: HomeAssistant) -> bool:
@@ -457,6 +460,40 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 vol.Required("query"): cv.string,
                 vol.Optional("limit", default=24): vol.All(
                     vol.Coerce(int), vol.Range(min=1, max=200)
+                ),
+            }
+        ),
+        supports_response=SupportsResponse.ONLY,
+    )
+
+    async def _async_service_find_divoom_art(call: ServiceCall) -> ServiceResponse:
+        """Search the Divoom gallery (no account needed)."""
+        sizes = tuple(int(size) for size in call.data["sizes"])
+        arts = await divoom_gallery(hass).async_find(
+            query=call.data.get("query"),
+            category=call.data.get("category"),
+            sizes=sizes,
+            animated=call.data.get("animated"),
+            popular=call.data["popular"],
+            limit=call.data["limit"],
+        )
+        return {"matches": len(arts), "artworks": [art.as_dict() for art in arts]}
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_FIND_DIVOOM_ART,
+        _async_service_find_divoom_art,
+        schema=vol.Schema(
+            {
+                vol.Exclusive("query", "what"): cv.string,
+                vol.Exclusive("category", "what"): vol.In(list(DIVOOM_CATEGORIES)),
+                vol.Optional("sizes", default=["16", "32"]): vol.All(
+                    cv.ensure_list, [vol.In(["16", "32"])], vol.Length(min=1)
+                ),
+                vol.Optional("animated"): cv.boolean,
+                vol.Optional("popular", default=True): cv.boolean,
+                vol.Optional("limit", default=30): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=100)
                 ),
             }
         ),

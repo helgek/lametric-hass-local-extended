@@ -1422,6 +1422,7 @@ dependencies = [
     { name = "esprima" },
     { name = "homeassistant" },
     { name = "lametric-py" },
+    { name = "lzallright" },
     { name = "resvg-py" },
 ]
 
@@ -1443,6 +1444,7 @@ requires-dist = [
     { name = "esprima", specifier = "==4.0.1" },
     { name = "homeassistant", specifier = ">=2026.12.0" },
     { name = "lametric-py", specifier = ">=2.0.0,<3" },
+    { name = "lzallright", specifier = "==0.3.0" },
     { name = "resvg-py", specifier = "==0.5.0" },
 ]
 
@@ -1541,6 +1543,26 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/e8/82/ea88e618f39d78ff3c15b71f01a0b1a6c6ac2034ce5c6428ae41b1c30ea5/lru_dict-1.4.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:85fc29363e2d3ba0a5f87b5e17f54b1078aea6d24c6dfc792725854b9d0f8d17", size = 35909, upload-time = "2025-11-02T10:01:54.356Z" },
     { url = "https://files.pythonhosted.org/packages/89/36/1dd91c602f623839cec24d6c77fa3fd1a8878bf2d716871197cd3bf084dc/lru_dict-1.4.1-cp314-cp314t-win32.whl", hash = "sha256:b3853518dfa50f28af0d6e2dcf8bb8b0a1687c5f4eb913c0b35b0da5c6d276ce", size = 13816, upload-time = "2025-11-02T10:01:55.417Z" },
     { url = "https://files.pythonhosted.org/packages/ce/a3/113410f7b2e61e9d6f13f1f17c584dbd08b5796e65d772ecd5b063fab3af/lru_dict-1.4.1-cp314-cp314t-win_amd64.whl", hash = "sha256:ff3af42922205620fdc920dcdf580c4c16b32c84a537a03b04b523e5c641a8a9", size = 15204, upload-time = "2025-11-02T10:01:56.06Z" },
+]
+
+[[package]]
+name = "lzallright"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/05/6a/f5483221c2a16b067779344963d002654ef8d729a4df7186078adccba42c/lzallright-0.3.0.tar.gz", hash = "sha256:51a5c0c8ae9944d0b8f46ac13c14a98af0cc8a8aaa3f6bee3c6b0a66e01a4cec", size = 106352, upload-time = "2026-10-07T10:51:02.788Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a4/8f/397a2a75bc9f2d920c29736afcf868f33932998747607621b291f4d80e64/lzallright-0.3.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:752c73b2efc2814b59115ffd64c3f5512aff034ef0b7569d4219cf9f8c7c7757", size = 189602, upload-time = "2026-10-07T10:50:49.786Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/9f/bf46c15d2df100182aab1b4d1321c581d6253db63c98cdce1f1eb47873e2/lzallright-0.3.0-cp311-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:de64ce1e4a8db6f96cba153a56f81c78cb04709df36bb12e2e77591fff6775ce", size = 197922, upload-time = "2026-10-07T10:50:51.201Z" },
+    { url = "https://files.pythonhosted.org/packages/65/36/168332ed31a649b0daa49011e9f5ff78cea551fba7544cd019611db9745f/lzallright-0.3.0-cp311-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:e1d352799ec36a5f2969b1d05e6c5a20c16431cc4a46fccd15ecf72afea303d3", size = 204226, upload-time = "2026-10-07T10:50:52.192Z" },
+    { url = "https://files.pythonhosted.org/packages/02/f3/d26989e88110fcc230ef6ec1fa106364bc046f2d66f9e21491783d8c4fdf/lzallright-0.3.0-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:8e75e4de4da03c04b4ebf4d51fddd45e7e2c3116e2bce147c7959c26b627b515", size = 268242, upload-time = "2026-10-07T10:50:53.246Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/b0/e9f80da3383b51a810a94d2cf6bf95dd8d67bd4e272a0a72d05f3e3a5c16/lzallright-0.3.0-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:ccb17933d7cd90e24c70921c1cbf5da933afef5b03e8cd6c9ef9b87b8db1a214", size = 288407, upload-time = "2026-10-07T10:50:54.357Z" },
+    { url = "https://files.pythonhosted.org/packages/97/d0/bc642523f8b23657df11c57d2f4114a2c64a1c56ce028cfe6cd5eb2cdef7/lzallright-0.3.0-cp311-abi3-win_amd64.whl", hash = "sha256:ef280e1e4bfb54b2cbe1be763f573480dcd154ba677947938cb048251eb36a47", size = 109461, upload-time = "2026-10-07T10:50:55.389Z" },
+    { url = "https://files.pythonhosted.org/packages/90/d9/79db5b5f318625b8b939c38638ebebf6196fb05b94a7625330fd736d04b8/lzallright-0.3.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:af7df63c8487192088e199720b5e6a971319c7dd5e0c6b31d96d3ca3eac54691", size = 187509, upload-time = "2026-10-07T10:50:56.433Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/e6/ec523e52390f44cf64bfffa400f192f556e764e507a1fbf3281ab4ffad69/lzallright-0.3.0-cp314-cp314t-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:7d455127be7592f8335a2784a4aa8aee54071fa94eb788ada6cb8e7a97bede8c", size = 196802, upload-time = "2026-10-07T10:50:57.515Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/c6/5b1b7dd594aacf53d6f1c591aefe4d87688b52b456cba0e429c2c0aee008/lzallright-0.3.0-cp314-cp314t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:fd414a9c9b3a5992fb809ff86588b08d47453556873e3f6085ab1351f1c50ff3", size = 203058, upload-time = "2026-10-07T10:50:58.872Z" },
+    { url = "https://files.pythonhosted.org/packages/63/ec/ea53afb9ebc18a52358466e6c6683da1a509c127abe81a7b62f663196e9d/lzallright-0.3.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:7d21c78c83054dc03ec3b79f62bf761fcee599a09a9a284f19abce5fd868baf1", size = 267200, upload-time = "2026-10-07T10:50:59.936Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/37/376326e805aedda100069bd92f35dc0d8a63f0674ced16bc0a752c65f6e3/lzallright-0.3.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:829000d31997934911a7fd3f5b40b0574ad01c141cc40760a535cca80c2db2a6", size = 287178, upload-time = "2026-10-07T10:51:00.911Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/6a/37e40ee90285c09c2a0c78040273baaaa7bd82139509bed1788b0c62be10/lzallright-0.3.0-cp314-cp314t-win_amd64.whl", hash = "sha256:4d1dab2ac18f68d0381f0a81cf7616891c8da5d1669f9132f18188e76b8757d9", size = 107572, upload-time = "2026-10-07T10:51:01.855Z" },
 ]
 
 [[package]]

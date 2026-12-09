@@ -415,6 +415,54 @@ find_icons:
           min: 1
           max: 200
           mode: box
+find_divoom_art:
+  fields:
+    query:
+      required: false
+      example: "cat"
+      selector:
+        text:
+    category:
+      required: false
+      selector:
+        select:
+          options:
+            - new
+            - default
+            - character
+            - emoji
+            - daily
+            - nature
+            - icon
+            - pattern
+            - season
+            - recommend
+    sizes:
+      required: false
+      default: ["16", "32"]
+      selector:
+        select:
+          multiple: true
+          options:
+            - "16"
+            - "32"
+    animated:
+      required: false
+      selector:
+        boolean:
+    popular:
+      required: false
+      default: true
+      selector:
+        boolean:
+    limit:
+      required: false
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
 update_widget_settings:
   fields:
     device_id: *device_id

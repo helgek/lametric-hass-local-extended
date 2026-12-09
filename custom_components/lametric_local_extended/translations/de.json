@@ -821,6 +821,36 @@
                 }
             },
             "name": "sACN-Effekt starten"
+        },
+        "find_divoom_art": {
+            "name": "Divoom-Pixel-Art suchen",
+            "description": "Die Divoom-Online-Galerie (Pixel Art der Divoom-App; ohne Konto) nach Bildern in 16x16 und 32x32 durchsuchen. Jedes Ergebnis hat einen gif-Wert (divoom:<FileId>) für den gif-Effekt; divoom:search:<Wort> oder divoom:category:<Name> als gif wählt zufällig eines. Erlaubt sind etwa 30 Anfragen pro Minute.",
+            "fields": {
+                "query": {
+                    "name": "Suche",
+                    "description": "Suchbegriffe, z. B. cat, car, weather."
+                },
+                "category": {
+                    "name": "Kategorie",
+                    "description": "Eine Galerie-Rubrik statt einer Suche."
+                },
+                "sizes": {
+                    "name": "Größen",
+                    "description": "Bildgrößen in Pixeln (ein Pixel ist eine LED-Zelle)."
+                },
+                "animated": {
+                    "name": "Animiert",
+                    "description": "Nur Animationen (an) oder nur Standbilder (aus)."
+                },
+                "popular": {
+                    "name": "Beliebte zuerst",
+                    "description": "Meistgemochte zuerst; aus: neueste zuerst."
+                },
+                "limit": {
+                    "name": "Höchstens",
+                    "description": "Wie viele zurückgegeben werden (1-100)."
+                }
+            }
         }
     },
     "selector": {

@@ -177,7 +177,7 @@
                 }
             },
             "stream_preview": {
-                "name": "Stream-Vorschau"
+                "name": "Vorschau"
             }
         },
         "light": {},
@@ -187,6 +187,12 @@
             },
             "volume": {
                 "name": "Lautstärke"
+            },
+            "stream_angle": {
+                "name": "Winkel"
+            },
+            "stream_wave_duration": {
+                "name": "Wellendauer"
             }
         },
         "select": {
@@ -198,7 +204,7 @@
                 }
             },
             "stream_mask": {
-                "name": "Streaming-Maske",
+                "name": "Maske",
                 "state": {
                     "none": "Keine"
                 },
@@ -215,11 +221,20 @@
                         }
                     }
                 }
+            },
+            "stream_template": {
+                "name": "Vorlage"
+            },
+            "stream_clock_color": {
+                "name": "Uhrfarbe"
             }
         },
         "sensor": {
             "rssi": {
                 "name": "WLAN-Signalstärke"
+            },
+            "stream_source": {
+                "name": "Quelle"
             }
         },
         "switch": {
@@ -228,6 +243,15 @@
             },
             "display_on": {
                 "name": "Display"
+            },
+            "stream_clock": {
+                "name": "Uhr"
+            },
+            "stream_waves": {
+                "name": "Wellen"
+            },
+            "stream_sparkle": {
+                "name": "Funkeln"
             }
         }
     },
@@ -572,6 +596,44 @@
                 "device_id": {
                     "name": "SKY",
                     "description": "Die zu prüfende SKY."
+                }
+            }
+        },
+        "start_stream_template": {
+            "name": "Stream-Vorlage starten",
+            "description": "Startet eine fertige Stream-Vorlage des Geräts SKY Stream (Off beendet den Stream). Hier angegebene Renderer-Optionen ersetzen die der Vorlage (z. B. die Farben des Albumcovers).",
+            "fields": {
+                "template": {
+                    "name": "Vorlage",
+                    "description": "Name der Vorlage, wie in der Auswahl Vorlage des Geräts SKY Stream."
+                },
+                "source": {
+                    "name": "Quelle",
+                    "description": "Was den Stream startet (Musik, Nacht, Hinweis, …); zeigt der Sensor Quelle des Geräts SKY Stream. Standard: script."
+                },
+                "colors": {
+                    "name": "Farben",
+                    "description": "RGB-Farben, z. B. [[255,0,0],[0,0,255]]; bei Zones eine je Panel, von links nach rechts."
+                },
+                "text": {
+                    "name": "Text",
+                    "description": "Text der Vorlage Text."
+                },
+                "icon": {
+                    "name": "Symbol",
+                    "description": "Icon-ID aus der Icon-Bibliothek, vor dem Text."
+                },
+                "level": {
+                    "name": "Pegel",
+                    "description": "0–1 für die Vorlage Level (z. B. die Lautstärke)."
+                },
+                "clock": {
+                    "name": "Uhr",
+                    "description": "Uhr anzeigen."
+                },
+                "mask": {
+                    "name": "Maske",
+                    "description": "Masken-ID aus get_sky_masks; none für keine."
                 }
             }
         }

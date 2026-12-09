@@ -32,6 +32,7 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .options_flow import effect_choices
+from .stream_device import StreamSourceSensor
 
 DMX_STATE = "DMX input"
 SERVICE_ADD_GIF = "add_gif"
@@ -90,6 +91,7 @@ async def async_setup_entry(
                 LaMetricActiveEffectSensor(coordinator),
                 LaMetricEffectOrderSensor(coordinator),
                 LaMetricChosenEffectsSensor(coordinator, config_entry),
+                StreamSourceSensor(hass, coordinator),
             ]
         )
 

@@ -74,7 +74,8 @@ from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
 from .sky_gradient import GradientEffect
 from .sky_layout import render_clock
-from .sky_motion import WavesMotion
+from .sky_motion import BreatheMotion, WavesMotion
+from .sky_pixels import PIXEL_EFFECTS
 from .sky_render import (
     FADING_PIXELS_DEFAULTS,
     MAX_FPS,
@@ -84,10 +85,19 @@ from .sky_render import (
     SkyRenderer,
     check_frame_size,
 )
+from .stream_templates import (
+    SOURCE_SCRIPT,
+    SOURCE_TEMPLATE,
+    TEMPLATE_OFF,
+    TEMPLATES,
+)
 
 BRIGHTNESS_SCALE = (1, 100)
-EFFECTS: dict[str, type[SkyEffect]] = {"gradient": GradientEffect}
-MOTION_EFFECTS: dict[str, type[SkyMotion]] = {"waves": WavesMotion}
+EFFECTS: dict[str, type[SkyEffect]] = {"gradient": GradientEffect, **PIXEL_EFFECTS}
+MOTION_EFFECTS: dict[str, type[SkyMotion]] = {
+    "waves": WavesMotion,
+    "breathe": BreatheMotion,
+}
 # Sentinel distinguishing "not provided" from an explicit None (disable) for
 # options where both are meaningful, such as motion and fading_pixels.
 _OMITTED: Any = object()
@@ -193,8 +203,8 @@ def _coerce_rgb_data(value: object) -> bytes:
 
 def _coerce_gradient_colors(value: object) -> list[tuple[int, int, int]]:
     """Validate the colors used as gradient stops."""
-    if not isinstance(value, list) or not 2 <= len(value) <= 256:
-        raise vol.Invalid("colors must contain between 2 and 256 RGB triplets")
+    if not isinstance(value, list) or not 1 <= len(value) <= 256:
+        raise vol.Invalid("colors must contain between 1 and 256 RGB triplets")
     return [_coerce_rgb_triplet(pixel) for pixel in value]
 
 
@@ -317,6 +327,14 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional(CONF_STREAM_TRANSITION): _coerce_transition,
     vol.Optional(CONF_STREAM_LIFT_BRIGHTNESS): bool,
     vol.Optional(CONF_STREAM_DYNAMICS): _coerce_dynamics,
+    # pixel effects (sky_pixels)
+    vol.Optional("background"): _coerce_rgb_triplet,
+    vol.Optional("text"): vol.All(str, vol.Length(max=200)),
+    vol.Optional("icon"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+    vol.Optional("speed"): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=20)),
+    vol.Optional("level"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    vol.Optional("bpm"): vol.All(vol.Coerce(float), vol.Range(min=20, max=300)),
+    vol.Optional("bars"): vol.All(vol.Coerce(int), vol.Range(min=1, max=32)),
 }
 START_RENDERER_SCHEMA = vol.Schema(
     {vol.Required(CONF_STREAM_EFFECT): vol.In(list(EFFECTS)), **RENDERER_OPTIONS}
@@ -390,6 +408,15 @@ async def async_setup_entry(
         SERVICE_UPDATE_STREAM_RENDERER,
         RENDERER_OPTIONS,
         "_async_update_stream_renderer",
+    )
+    platform.async_register_entity_service(
+        "start_stream_template",
+        {
+            vol.Required("template"): vol.In([TEMPLATE_OFF, *TEMPLATES]),
+            vol.Optional("source"): vol.All(str, vol.Length(min=1, max=40)),
+            **RENDERER_OPTIONS,
+        },
+        "_async_start_stream_template",
     )
 
     if not effect_settings_enabled(config_entry):
@@ -600,8 +627,32 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         except ValueError, HomeAssistantError:
             await self._async_stop_stream()
             raise
+        self.coordinator.async_update_listeners()
 
         return {"success": True, "session_id": session_id}
+
+    async def _async_resolve_icon(self, options: dict[str, Any]) -> None:
+        """Replace an icon id of the icon library with its picture."""
+        if "icon" not in options:
+            return
+        icon_id = options.pop("icon")
+        if icon_id is None:
+            options["icon_image"] = None
+            return
+        from .icon_library import icon_library  # noqa: PLC0415
+
+        library = icon_library(self.hass)
+        await library.async_ensure_loaded()
+        icon = library.get(int(icon_id)) if library.ready else None
+        if icon is None:
+            raise ServiceValidationError(
+                f"Icon {icon_id} is not in the icon library (switch on "
+                "'Search the LaMetric icon gallery' under Configure)"
+            )
+        picture = await library.async_picture(icon)
+        if picture is None:
+            raise ServiceValidationError(f"Icon {icon_id} could not be loaded")
+        options["icon_image"] = picture
 
     def _canvas_size(self, render_mode: CanvasRenderMode | None) -> tuple[int, int]:
         """Return the frame size streamed for a render mode."""
@@ -648,9 +699,17 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         fading_spec = options.pop(CONF_STREAM_FADING_PIXELS, None)
         effect_name = options.pop(CONF_STREAM_EFFECT)
         width, height = self._canvas_size(render_mode)
+        await self._async_resolve_icon(options)
         try:
             check_frame_size(width, height)
             effect = EFFECTS[effect_name](width, height, options)
+            if getattr(effect, "NEEDS_LAYOUT", False):
+                sky = await self.coordinator.async_get_sky_layout()
+                effect.grid = (  # type: ignore[attr-defined]
+                    sky.triangle
+                    if render_mode == CanvasRenderMode.TRIANGLE
+                    else sky.pixel
+                )
             motion = _build_motion(width, height, motion_spec)
             fading_pixels = _build_fading_pixels(width, height, fading_spec)
         except ValueError as error:
@@ -696,6 +755,17 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         # Register first: the renderer may report that it stopped while starting.
         self._renderer = renderer
         self._renderer_effect_name = name
+        self.coordinator.stream_source = SOURCE_SCRIPT
+        self.coordinator.stream_template = None
+        self.coordinator.stream_controls = {
+            "effect": name,
+            "clock": bool(prepared.get("clock")),
+            "clock_color": prepared.get("clock_color"),
+            "waves": prepared.get("motion") is not None,
+            "sparkle": prepared.get("fading_pixels") is not None,
+            "gradient_angle": getattr(prepared["effect"], "_angle", None),
+            "wave_seconds": getattr(prepared.get("motion"), "wave_seconds", None),
+        }
         triangle = self._stream_render_mode == CanvasRenderMode.TRIANGLE
 
         def _frame() -> tuple[bytes, int, int, bool] | None:
@@ -778,8 +848,16 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             if resume:
                 await self.coordinator.async_set_stream_active(False)
 
+    async def async_added_to_hass(self) -> None:
+        """The SKY's own light is the one the "SKY Stream" device streams with."""
+        await super().async_added_to_hass()
+        if type(self) is LaMetricLightEntity:
+            self.coordinator.stream_light = self
+
     async def async_will_remove_from_hass(self) -> None:
         """Stop rendering when the entity goes away."""
+        if self.coordinator.stream_light is self:
+            self.coordinator.stream_light = None
         had_stream = self._stream_session_id is not None
         await self._async_stop_renderer(resume=False)
         self.coordinator.stream_active = False
@@ -815,6 +893,75 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
 
     async def _async_update_stream_renderer(self, **options: Any) -> None:
         """Change options of the running renderer; omitted options stay as they are."""
+        await self._async_apply_renderer_update(dict(options))
+        controls = self.coordinator.stream_controls
+        if CONF_STREAM_CLOCK in options:
+            controls["clock"] = bool(options[CONF_STREAM_CLOCK])
+        if CONF_STREAM_CLOCK_COLOR in options:
+            controls["clock_color"] = options[CONF_STREAM_CLOCK_COLOR]
+        if CONF_STREAM_MOTION in options:
+            controls["waves"] = options[CONF_STREAM_MOTION] is not None
+            if options[CONF_STREAM_MOTION] is not None:
+                controls["wave_seconds"] = options[CONF_STREAM_MOTION][1].get(
+                    "wave_seconds", controls.get("wave_seconds")
+                )
+        if CONF_STREAM_FADING_PIXELS in options:
+            controls["sparkle"] = options[CONF_STREAM_FADING_PIXELS] is not None
+        if CONF_STREAM_GRADIENT_ANGLE in options:
+            controls["gradient_angle"] = options[CONF_STREAM_GRADIENT_ANGLE]
+        self.coordinator.async_update_listeners()
+
+    async def async_start_template(
+        self,
+        template: str,
+        source: str = SOURCE_TEMPLATE,
+        overrides: dict[str, Any] | None = None,
+    ) -> None:
+        """Start a stream template ("Off" stops the stream)."""
+        if template == TEMPLATE_OFF:
+            if self._stream_session_id is not None:
+                await self._async_stop_stream()
+            return
+        if template not in TEMPLATES:
+            raise ServiceValidationError(f"Unknown stream template: {template}")
+        options = dict(TEMPLATES[template])
+        mask = options.pop("mask", _OMITTED)
+        # the template's own values are checked like an action's; the
+        # overrides come from an action and are checked already
+        options = {**START_RENDERER_SCHEMA(options), **(overrides or {})}
+        if CONF_STREAM_MASK in options:
+            mask = options.pop(CONF_STREAM_MASK)
+        if mask is not _OMITTED:
+            await self.coordinator.async_set_mask_selection(
+                None if mask in (None, STREAM_MASK_NONE) else str(mask)
+            )
+        if self._stream_session_id is not None:
+            try:
+                await self._async_stop_stream()
+            except HomeAssistantError as error:
+                LOGGER.debug("Previous stream not stopped: %s", error)
+        config = StreamConfig.from_dict(
+            {
+                "fill_type": "scale",
+                "render_mode": "triangle",
+                "post_process": {"type": "none"},
+            }
+        )
+        result = await self._async_start_stream(config, options)
+        if not result.get("success"):
+            raise HomeAssistantError(result.get("message", "Stream not started"))
+        self.coordinator.stream_source = source
+        self.coordinator.stream_template = template
+        self.coordinator.async_update_listeners()
+
+    async def _async_start_stream_template(
+        self, template: str, source: str | None = None, **overrides: Any
+    ) -> None:
+        """Action start_stream_template."""
+        await self.async_start_template(template, source or SOURCE_SCRIPT, overrides)
+
+    async def _async_apply_renderer_update(self, options: dict[str, Any]) -> None:
+        """Change options of the running renderer (update_stream_renderer)."""
         renderer = self._renderer
         if renderer is None or not renderer.running:
             raise ServiceValidationError("No renderer is running on this stream")
@@ -826,6 +973,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         fading_spec = options.pop(CONF_STREAM_FADING_PIXELS, _OMITTED)
         if clock_color is not None and not (renderer.clock if clock is None else clock):
             raise ServiceValidationError("clock_color requires clock to be enabled")
+        await self._async_resolve_icon(options)
         if unsupported := set(options) - renderer.effect.OPTIONS:
             raise ServiceValidationError(
                 f"Unsupported options for this effect: {', '.join(sorted(unsupported))}"

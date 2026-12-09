@@ -208,7 +208,10 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
     assert len(added_entities) == 1
     assert isinstance(added_entities[0], LaMetricLightEntity)
 
-    assert platform.async_register_entity_service.call_args_list == [
+    calls = platform.async_register_entity_service.call_args_list
+    assert calls[-1].args[0] == "start_stream_template"
+    assert calls[-1].args[2] == "_async_start_stream_template"
+    assert calls[:-1] == [
         call(
             SERVICE_GET_SKY_LAYOUT,
             {},
@@ -444,8 +447,10 @@ def _triangle_config() -> StreamConfig:
 
 
 def test_renderer_option_coercers_reject_bad_inputs() -> None:
+    # one colour is fine (pixel effects); the gradient asks for two itself
+    assert _coerce_gradient_colors([[1, 2, 3]]) == [(1, 2, 3)]
     with pytest.raises(vol.Invalid):
-        _coerce_gradient_colors([[1, 2, 3]])
+        _coerce_gradient_colors([])
     with pytest.raises(vol.Invalid):
         _coerce_gradient_colors([[1, 2, 3], [256, 0, 0]])
     with pytest.raises(vol.Invalid):
@@ -1119,3 +1124,35 @@ def test_running_renderer_follows_a_new_mask_choice() -> None:
             assert len(tasks) == 1
 
     asyncio.run(run())
+
+
+def test_stream_template_starts_with_its_mask_and_records_the_source() -> None:
+    """A template starts the renderer with its options; source and mask are kept."""
+    entity, coordinator = _stream_entity(width=48, height=48)
+    coordinator.async_set_mask_selection = AsyncMock()
+    coordinator.async_get_sky_mask = AsyncMock(return_value=bytes(96 * 96))
+
+    async def run() -> None:
+        with _patched_renderer() as renderer:
+            renderer.return_value.async_stop = AsyncMock()
+            await entity.async_start_template("Valentine's Day")
+            kwargs = renderer.call_args.kwargs
+            assert kwargs["effect"].__class__.__name__ == "GradientEffect"
+            coordinator.async_set_mask_selection.assert_awaited_once_with("107")
+            assert coordinator.stream_template == "Valentine's Day"
+            assert coordinator.stream_source == "template"
+            # an action: overrides and its own source
+            await entity._async_start_stream_template(
+                "Music", source="music", colors=[(1, 2, 3), (4, 5, 6)]
+            )
+            assert coordinator.stream_source == "music"
+            assert coordinator.stream_template == "Music"
+            assert coordinator.stream_controls["waves"] is True
+
+    asyncio.run(run())
+
+
+def test_unknown_stream_template_is_refused() -> None:
+    entity, _coordinator = _stream_entity()
+    with pytest.raises(ServiceValidationError, match="Unknown stream template"):
+        asyncio.run(entity.async_start_template("Nope"))

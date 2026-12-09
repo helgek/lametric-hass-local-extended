@@ -102,6 +102,13 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self.stream_frame: Callable[[], tuple[bytes, int, int, bool] | None] | None = (
             None
         )
+        # the "SKY Stream" device: the light that streams, what started the
+        # stream (template / script / music / night / ...), the template and
+        # the renderer's current settings (clock, waves, ...)
+        self.stream_light: Any = None
+        self.stream_source: str | None = None
+        self.stream_template: str | None = None
+        self.stream_controls: dict[str, Any] = {}
         self.device = LaMetricDevice(
             host=config_entry.data[CONF_HOST],
             api_key=config_entry.data[CONF_API_KEY],
@@ -288,6 +295,9 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             return
         self.device.cached_stream_state = None
         self.stream_frame = None
+        self.stream_source = None
+        self.stream_template = None
+        self.stream_controls = {}
         await self.async_request_refresh()
         if self.data is not None and self.data.model == DeviceModels.SKY:
             self.async_schedule_mask_prefetch()

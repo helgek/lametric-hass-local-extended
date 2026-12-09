@@ -1,6 +1,26 @@
 # Changelog
 
-## 1.0.0b12 (unreleased)
+## 1.0.0b13 (unreleased)
+
+- New device **SKY Stream** (below the SKY): select **Template** (31
+  ready-made streams: Starry sky, Breathing (4-7-8), Focus, Break, Night,
+  Cinema, Music, Party, seasons and holidays, Weather, Fireworks, Rain drops,
+  Matrix rain, Shooting stars, Level, Zones, Text, …; Off stops the stream),
+  live controls of the running stream (Clock, Clock colour, Waves, Sparkle,
+  Angle, Wave duration) and sensor **Source** (template / script / music /
+  night / …). The streaming mask and the stream preview moved to this device
+  (same entity ids).
+- Action `start_stream_template`: start a template from automations, with
+  any renderer option overriding the template's (e.g. the colours of the
+  album cover) and a source name.
+- New renderer effects: `zones` (every panel its own colour, left to right),
+  `text` (scrolling text, optionally with an icon of the icon library),
+  `level` (equalizer bars following a level and a beat), `fireworks`,
+  `rain`, `matrix`, `shooting_stars`; new motion `breathe` (in, hold, out).
+- The SKY has no "Switch to …" scenes any more (each app / effect has its
+  Activate button and the light's effect list); they are removed.
+
+## 1.0.0b12
 
 - Masks are downloaded ahead while no stream runs (after start, after each
   stream, after the mask list is read again). Nothing can be read from the

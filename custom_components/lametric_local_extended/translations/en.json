@@ -177,7 +177,7 @@
                 }
             },
             "stream_preview": {
-                "name": "Stream preview"
+                "name": "Preview"
             }
         },
         "light": {},
@@ -187,6 +187,12 @@
             },
             "volume": {
                 "name": "Volume"
+            },
+            "stream_angle": {
+                "name": "Angle"
+            },
+            "stream_wave_duration": {
+                "name": "Wave duration"
             }
         },
         "select": {
@@ -198,7 +204,7 @@
                 }
             },
             "stream_mask": {
-                "name": "Streaming mask",
+                "name": "Mask",
                 "state": {
                     "none": "None"
                 },
@@ -224,6 +230,12 @@
                     "schedule": "Schedule",
                     "kiosk": "Kiosk"
                 }
+            },
+            "stream_template": {
+                "name": "Template"
+            },
+            "stream_clock_color": {
+                "name": "Clock colour"
             }
         },
         "sensor": {
@@ -238,6 +250,9 @@
             },
             "chosen_effects": {
                 "name": "Apps / effects in Home Assistant"
+            },
+            "stream_source": {
+                "name": "Source"
             }
         },
         "switch": {
@@ -246,6 +261,15 @@
             },
             "display_on": {
                 "name": "Display"
+            },
+            "stream_clock": {
+                "name": "Clock"
+            },
+            "stream_waves": {
+                "name": "Waves"
+            },
+            "stream_sparkle": {
+                "name": "Sparkle"
             }
         }
     },
@@ -590,6 +614,44 @@
                 "device_id": {
                     "name": "SKY",
                     "description": "The SKY to check."
+                }
+            }
+        },
+        "start_stream_template": {
+            "name": "Start stream template",
+            "description": "Starts a ready-made stream template of the SKY Stream device (Off stops the stream). Any renderer option given here overrides the template's (e.g. the colours of the album cover).",
+            "fields": {
+                "template": {
+                    "name": "Template",
+                    "description": "Name of the template, as in the SKY Stream device's Template select."
+                },
+                "source": {
+                    "name": "Source",
+                    "description": "What starts the stream (music, night, notification, …); shown by the SKY Stream device's Source sensor. Default: script."
+                },
+                "colors": {
+                    "name": "Colours",
+                    "description": "RGB colours, e.g. [[255,0,0],[0,0,255]]; for Zones one per panel, left to right."
+                },
+                "text": {
+                    "name": "Text",
+                    "description": "Text of the Text template."
+                },
+                "icon": {
+                    "name": "Icon",
+                    "description": "Icon id of the icon library, shown before the text."
+                },
+                "level": {
+                    "name": "Level",
+                    "description": "0–1 for the Level template (e.g. the volume)."
+                },
+                "clock": {
+                    "name": "Clock",
+                    "description": "Show the clock."
+                },
+                "mask": {
+                    "name": "Mask",
+                    "description": "Streaming mask id from get_sky_masks; none for none."
                 }
             }
         }

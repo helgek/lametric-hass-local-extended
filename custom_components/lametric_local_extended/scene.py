@@ -43,7 +43,15 @@ async def async_setup_entry(
     tracked_entities: dict[str, LaMetricSceneEntity] = {}
     is_sky = coordinator.data.model == DeviceModels.SKY
     if is_sky:
+        # no "Switch to ..." scenes on the SKY: its apps / effects have their
+        # own devices with an Activate button (and the light's effect list)
         _remove_sky_scenes_device(hass, coordinator)
+        for entry in er.async_entries_for_config_entry(
+            entity_registry, config_entry.entry_id
+        ):
+            if entry.domain == "scene":
+                entity_registry.async_remove(entry.entity_id)
+        return
 
     @callback
     def _async_sync_entities() -> None:

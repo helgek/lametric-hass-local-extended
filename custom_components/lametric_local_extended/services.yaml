@@ -440,3 +440,87 @@ check_api:
       selector:
         device:
           integration: lametric_local_extended
+start_stream_template:
+  target:
+    entity:
+      integration: lametric_local_extended
+      domain: light
+  fields:
+    template:
+      required: true
+      example: "Starry sky"
+      selector:
+        select:
+          options:
+            - "Off"
+            - "Starry sky"
+            - "Starry sky with clock"
+            - "Breathing"
+            - "Focus"
+            - "Break"
+            - "Night"
+            - "Cinema"
+            - "Music"
+            - "Party"
+            - "Sunset"
+            - "Ocean waves"
+            - "Rainbow"
+            - "Embers"
+            - "Northern lights"
+            - "Weather"
+            - "Christmas"
+            - "New Year's Eve"
+            - "Halloween"
+            - "Easter"
+            - "Valentine's Day"
+            - "Spring"
+            - "Summer"
+            - "Autumn"
+            - "Winter"
+            - "Fireworks"
+            - "Rain drops"
+            - "Matrix rain"
+            - "Shooting stars"
+            - "Level"
+            - "Zones"
+            - "Text"
+    source:
+      required: false
+      example: "music"
+      selector:
+        text:
+    colors:
+      required: false
+      example: "[[255,0,0],[0,0,255]]"
+      selector:
+        object:
+    text:
+      required: false
+      example: "Washing machine done"
+      selector:
+        text:
+    icon:
+      required: false
+      example: 87
+      selector:
+        number:
+          min: 1
+          max: 999999
+          mode: box
+    level:
+      required: false
+      example: 0.6
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+    clock:
+      required: false
+      selector:
+        boolean:
+    mask:
+      required: false
+      example: "107"
+      selector:
+        text:

@@ -45,6 +45,7 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
+from .stream_device import stream_device_info, stream_selects
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -99,14 +100,20 @@ async def async_setup_entry(
         if description.available(coordinator.data)
     }
     sky_mask = {f"{serial_number}-stream_mask"}
+    stream_ids = {
+        f"{serial_number}-stream_template",
+        f"{serial_number}-stream_clock_color",
+    }
     if coordinator.data.model == DeviceModels.SKY:
-        known |= sky_mask
+        known |= sky_mask | stream_ids
     async_cleanup_stale_entities(
         hass,
         config_entry,
         Platform.SELECT,
         known,
-        {f"{serial_number}-{description.key}" for description in SELECTS} | sky_mask,
+        {f"{serial_number}-{description.key}" for description in SELECTS}
+        | sky_mask
+        | stream_ids,
     )
 
     async_add_entities(
@@ -117,8 +124,13 @@ async def async_setup_entry(
         for description in SELECTS
         if description.available(coordinator.data)
     )
-    if coordinator.data.model == DeviceModels.SKY:  # mask of the stream renderer
-        async_add_entities([LaMetricStreamMaskSelect(coordinator)])
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+        async_add_entities(
+            [
+                LaMetricStreamMaskSelect(coordinator, hass),
+                *stream_selects(hass, coordinator),
+            ]
+        )
 
     platform = async_get_current_platform()
 
@@ -168,10 +180,14 @@ class LaMetricStreamMaskSelect(LaMetricEntity, SelectEntity):
     _attr_icon = "mdi:shape"
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator: LaMetricCoordinator) -> None:
-        """Initialize the dynamic choices."""
+    def __init__(
+        self, coordinator: LaMetricCoordinator, hass: HomeAssistant | None = None
+    ) -> None:
+        """Initialize the dynamic choices (on the "SKY Stream" device)."""
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.data.serial_number}-stream_mask"
+        if hass is not None:
+            self._attr_device_info = stream_device_info(hass, coordinator)
         self._choices: dict[str, str | None] = {"none": None}
         self._catalog_error: str | None = "loading"
         self._refresh_task: asyncio.Task[None] | None = None

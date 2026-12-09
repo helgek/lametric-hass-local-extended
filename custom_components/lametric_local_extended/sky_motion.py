@@ -83,3 +83,62 @@ class WavesMotion(SkyMotion):
         band = Image.frombytes("L", size, self._positions.translate(table))
         band = Image.merge("RGB", (band, band, band))
         return ImageChops.multiply(frame, band)
+
+
+class BreatheMotion(SkyMotion):
+    """The whole frame breathes: in, hold, out (e.g. 4-7-8 breathing)."""
+
+    OPTIONS = frozenset(
+        {
+            "inhale_seconds",
+            "hold_seconds",
+            "exhale_seconds",
+            "rest_seconds",
+            "breathe_floor",
+        }
+    )
+
+    def configure(self, options: Mapping[str, Any], *, initial: bool) -> None:
+        """Store the phase lengths and the darkest level."""
+        if initial:
+            self.started = monotonic()
+            self.inhale, self.hold, self.exhale, self.rest = 4.0, 7.0, 8.0, 0.0
+            self.floor = 0.15
+        for key, attr in (
+            ("inhale_seconds", "inhale"),
+            ("hold_seconds", "hold"),
+            ("exhale_seconds", "exhale"),
+            ("rest_seconds", "rest"),
+        ):
+            if key in options:
+                value = float(options[key])
+                if not math.isfinite(value) or value < 0:
+                    raise ValueError(f"{key} must be a non-negative number")
+                setattr(self, attr, value)
+        if self.inhale + self.hold + self.exhale + self.rest <= 0:
+            raise ValueError("A breath needs a length")
+        if "breathe_floor" in options:
+            value = float(options["breathe_floor"])
+            if not math.isfinite(value) or not 0 <= value <= 1:
+                raise ValueError("breathe_floor must be between 0 and 1")
+            self.floor = value
+
+    def level(self, now: float) -> float:
+        """Brightness 0..1 of the breath at a time (eased in and out)."""
+        cycle = self.inhale + self.hold + self.exhale + self.rest
+        phase = (now - self.started) % cycle
+        if phase < self.inhale:
+            share = phase / self.inhale
+        elif phase < self.inhale + self.hold:
+            share = 1.0
+        elif phase < self.inhale + self.hold + self.exhale:
+            share = 1 - (phase - self.inhale - self.hold) / self.exhale
+        else:
+            share = 0.0
+        eased = 0.5 - 0.5 * math.cos(math.pi * share)
+        return self.floor + (1 - self.floor) * eased
+
+    def apply(self, frame: Image.Image, now: float) -> Image.Image:
+        """Scale the frame's brightness by the breath."""
+        value = round(255 * self.level(now))
+        return ImageChops.multiply(frame, Image.new("RGB", frame.size, (value,) * 3))

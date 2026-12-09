@@ -27,6 +27,7 @@ from .effect_entities import (
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .sky_layout import SkyLayout
 from .sky_mask import render_preview, render_stream_preview
+from .stream_device import stream_device_info
 
 
 async def async_setup_entry(
@@ -215,6 +216,7 @@ class LaMetricStreamPreview(LaMetricEntity, ImageEntity):
         LaMetricEntity.__init__(self, coordinator)
         ImageEntity.__init__(self, hass)
         self._attr_unique_id = f"{coordinator.data.serial_number}-stream_preview"
+        self._attr_device_info = stream_device_info(hass, coordinator)
         self._image: bytes | None = None
         self._shown: object = False  # the frame data shown (None: dark panels)
         self._busy = False

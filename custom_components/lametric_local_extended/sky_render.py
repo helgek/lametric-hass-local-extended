@@ -309,6 +309,11 @@ class SkyRenderer:
         with self._lock:
             self._fps = value
 
+    def reset_clock_color(self) -> None:
+        """Let the clock follow the brightness of the frame again."""
+        with self._lock:
+            self._clock_color = None
+
     def update_effect(self, options: Mapping[str, Any]) -> None:
         """Update the running effect's options without racing the render thread."""
         with self._lock:

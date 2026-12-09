@@ -23,6 +23,7 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
+from .stream_device import stream_numbers
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -92,6 +93,8 @@ async def async_setup_entry(
         for description in NUMBERS
         if description.available(coordinator.data)
     )
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+        async_add_entities(stream_numbers(hass, coordinator))
 
     if not effect_settings_enabled(config_entry):
         return

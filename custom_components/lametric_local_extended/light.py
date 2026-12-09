@@ -1203,6 +1203,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self, options: dict[str, Any], config: StreamConfig | None = None
     ) -> None:
         """Start an effect as a stream (stopping an sACN effect first)."""
+        if not self.coordinator.streaming:
+            await self.coordinator.async_refresh_sky_layout()  # arrangement changed?
         if self._stream_session_id is not None:
             try:
                 await self._async_end_stream()
@@ -1485,6 +1487,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         await self._async_resolve_gif(options)
         await self._async_halt_sacn()
         matrix = await self._async_sacn_matrix()
+        await self.coordinator.async_refresh_sky_layout()  # arrangement changed?
         width, height = matrix.width, matrix.height
         grid = await self._async_sacn_grid(matrix)
         try:

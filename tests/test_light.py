@@ -74,6 +74,7 @@ def _build_sky_coordinator() -> MagicMock:
     coordinator.effect_output = None
     coordinator.stream_custom = {}
     coordinator.async_refresh_stream_state = AsyncMock()
+    coordinator.async_refresh_sky_layout = AsyncMock()
     coordinator.selected_mask_id = None
     coordinator.last_update_success = True
     coordinator.device.host = "192.168.1.100"

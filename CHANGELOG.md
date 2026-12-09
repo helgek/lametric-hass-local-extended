@@ -29,6 +29,9 @@ Breaking: effects have new actions (old ones removed).
   can be read during a stream; during a stream the SKY is read every two
   minutes (device state, stream status) so a stream ended elsewhere is
   cleaned up (after two reads without it).
+- Every effect starts with the layout read anew (unless a stream runs):
+  panels moved, added or removed are followed by the effects, the sACN
+  matrix (size, pixel groups), masks and the clock right away.
 
 ## 1.0.0b35 (unreleased)
 

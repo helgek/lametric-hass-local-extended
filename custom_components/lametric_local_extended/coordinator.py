@@ -397,6 +397,17 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 "Failed to refresh stream state for %s: %s", self.device.host, error
             )
 
+    async def async_refresh_sky_layout(self) -> SkyLayout:
+        """The layout read now (panels moved, added or removed), unless streaming.
+
+        Effects start with it, so the panels, the sACN matrix, masks and the
+        clock follow a changed arrangement right away.
+        """
+        if not self.streaming:
+            async with self._layout_lock:
+                self._last_layout_refresh = None
+        return await self.async_get_sky_layout()
+
     async def async_get_sky_layout(self) -> SkyLayout:
         """Return a recent validated layout, fetching it on demand."""
         async with self._layout_lock:

@@ -770,6 +770,10 @@
                 "size": {
                     "description": "Square size of the checker pattern in matrix pixels.",
                     "name": "Size"
+                },
+                "seam_shift": {
+                    "description": "Calibration: move vertical panel edges one matrix pixel to the left on even, odd or all rows.",
+                    "name": "Seam shift"
                 }
             },
             "name": "sACN test pattern"

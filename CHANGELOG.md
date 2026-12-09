@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b25 (unreleased)
+
+- `sacn_test_pattern`: option `seam_shift` (none, even, odd, all) moves
+  vertical panel edges of the panels pattern one matrix pixel to the left on
+  those rows - to find where the LED cells beside a vertical edge sample
+  (the panels pattern showed a zigzag there).
+
 ## 1.0.0b24 (unreleased)
 
 - sACN output: with sACN on in mode Matrix (e.g. 110 x 74 on the triangle

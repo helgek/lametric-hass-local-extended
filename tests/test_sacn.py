@@ -156,3 +156,26 @@ def test_sender_sends_keeps_alive_and_terminates(monkeypatch) -> None:
     assert all(p[126] == 1 for p in packets)
     assert [p[112] for p in packets[-3:]] == [0x40] * 3
     assert packets[0][112] == 0
+
+
+def test_vertical_seams_shift_on_chosen_rows() -> None:
+    from PIL import Image
+
+    from custom_components.lametric_local_extended.sacn import shift_vertical_seams
+
+    # two panels meeting on a vertical edge at x = 2, a diagonal edge below
+    rows = [
+        [1, 1, 2, 2],
+        [1, 1, 2, 2],
+        [1, 1, 2, 2],
+        [1, 2, 2, 2],
+    ]
+    labels = Image.frombytes("L", (4, 4), bytes(v for row in rows for v in row))
+    even = shift_vertical_seams(labels, "even")
+    assert [even.getpixel((1, y)) for y in range(3)] == [2, 1, 2]
+    assert shift_vertical_seams(labels, "none") is labels
+    assert [shift_vertical_seams(labels, "all").getpixel((1, y)) for y in range(3)] == [
+        2,
+        2,
+        2,
+    ]

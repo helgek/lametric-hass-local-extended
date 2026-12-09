@@ -752,6 +752,10 @@
                 "size": {
                     "description": "Kantenlänge der Schachbrett-Felder in Matrix-Pixeln.",
                     "name": "Größe"
+                },
+                "seam_shift": {
+                    "description": "Kalibrierung: senkrechte Panel-Kanten in geraden, ungeraden oder allen Zeilen um einen Matrix-Pixel nach links verschieben.",
+                    "name": "Fugen-Versatz"
                 }
             },
             "name": "sACN-Testmuster"

@@ -21,7 +21,7 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-from .sacn import fix_vertical_seams
+from .sacn import centre_labels
 from .sky_layout import Grid
 from .sky_render import SkyEffect
 
@@ -155,15 +155,15 @@ def _panel_labels(
     cells (checked on a SKY).
 
     ``seams_right`` (sACN matrix, finer than the cells): the drawn panels
-    only, a column on a vertical panel edge going to the right panel (checked
-    on a SKY).
+    only, a pixel on a vertical or horizontal panel edge going to the panel
+    its centre lies in (checked on a SKY).
     """
     labels = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(labels)
     for index, poly in enumerate(polygons):
         draw.polygon(poly, fill=index + 1)
     if seams_right:
-        labels, cells = fix_vertical_seams(labels), None
+        labels, cells = centre_labels(labels, polygons), None
     votes: dict[tuple[int, int], dict[int, int]] = {}
     for index, poly in enumerate(polygons):
         if cells is None or len(poly) != 3:

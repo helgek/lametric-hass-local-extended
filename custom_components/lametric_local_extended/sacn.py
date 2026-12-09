@@ -190,35 +190,69 @@ def panel_labels(
     labels = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(labels)
     ox, oy = offset
-    for index, panel in enumerate(grid.panels):
-        draw.polygon(
-            [(point.x - ox, point.y - oy) for point in panel.vertexes], fill=index + 1
-        )
-    return fix_vertical_seams(labels)
+    polygons = [
+        [(float(point.x - ox), float(point.y - oy)) for point in panel.vertexes]
+        for panel in grid.panels
+    ]
+    for index, poly in enumerate(polygons):
+        draw.polygon(poly, fill=index + 1)
+    return centre_labels(labels, polygons)
 
 
-def fix_vertical_seams(labels: Image.Image) -> Image.Image:
-    """Give the column left of a vertical panel edge to the right panel.
+def centre_labels(
+    labels: Image.Image, polygons: Sequence[Sequence[tuple[float, float]]]
+) -> Image.Image:
+    """Give every pixel to the panel its centre lies in.
 
-    The polygon fill puts the edge column into the left panel, but the LED
-    cells of the right panel sample it (seen on the SKY as a zigzag at
-    vertical edges). Only edges that stay in the same column over three rows
-    count as vertical; diagonal edges are kept.
+    The polygon fill puts a pixel on a vertical or horizontal panel edge into
+    whichever panel is drawn last, but the LED cells beside the edge sample
+    it for their own panel (seen on the SKY as a zigzag along the edge). A
+    pixel whose centre lies strictly inside one panel goes to it; a centre
+    on an edge (diagonal edges) keeps the label of the fill, which shows
+    clean diagonals on the SKY. ``labels`` numbers the polygons from 1.
     """
     width, height = labels.size
-    source = labels.tobytes()
-    data = bytearray(source)
-
-    def edge(x: int, y: int) -> bool:
-        if not 0 <= y < height:
-            return False
-        left, right = source[y * width + x - 1], source[y * width + x]
-        return bool(left and right and left != right)
-
+    data = bytearray(labels.tobytes())
+    edges = []
+    for poly in polygons:
+        points = list(poly)
+        area = sum(
+            ax * by - bx * ay
+            for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1], strict=True)
+        )
+        sign = 1.0 if area >= 0 else -1.0
+        edges.append(
+            (
+                min(x for x, _ in points),
+                min(y for _, y in points),
+                max(x for x, _ in points),
+                max(y for _, y in points),
+                [
+                    (ax, ay, bx - ax, by - ay, sign)
+                    for (ax, ay), (bx, by) in zip(
+                        points, points[1:] + points[:1], strict=True
+                    )
+                ],
+            )
+        )
     for y in range(height):
-        for x in range(1, width):
-            if edge(x, y) and (edge(x, y - 1) or edge(x, y + 1)):
-                data[y * width + x - 1] = source[y * width + x]
+        cy = y + 0.5
+        for x in range(width):
+            cx = x + 0.5
+            inside = 0
+            for index, (x0, y0, x1, y1, sides) in enumerate(edges):
+                if not (x0 < cx < x1 and y0 < cy < y1):
+                    continue
+                if all(
+                    sign * (dx * (cy - ay) - dy * (cx - ax)) > 1e-9
+                    for ax, ay, dx, dy, sign in sides
+                ):
+                    if inside:
+                        inside = -1  # overlapping panels: keep the fill
+                        break
+                    inside = index + 1
+            if inside > 0:
+                data[y * width + x] = inside
     return Image.frombytes("L", (width, height), bytes(data))
 
 

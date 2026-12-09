@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b29 (unreleased)
+
+- sACN: also no zigzag at horizontal panel edges (seen with
+  `start_sacn_effect` zones). A matrix pixel now belongs to the panel its
+  centre lies in; pixels on diagonal edges keep the fill, which shows clean
+  diagonals. Replaces the vertical-only fix of 1.0.0b26.
+
 ## 1.0.0b28 (unreleased)
 
 - Fix: 1.0.0b27 registered `start_sacn_effect` with a schema HA does not take

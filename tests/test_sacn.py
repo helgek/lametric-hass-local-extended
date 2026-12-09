@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from custom_components.lametric_local_extended.sacn import (
     UNIVERSE_SLOTS,
@@ -159,20 +159,40 @@ def test_sender_sends_keeps_alive_and_terminates(monkeypatch) -> None:
     assert packets[0][112] == 0
 
 
-def test_panel_labels_give_vertical_edge_column_to_right_panel() -> None:
-    from custom_components.lametric_local_extended.sacn import fix_vertical_seams
+def test_panel_labels_give_edge_pixels_to_the_panel_of_their_centre() -> None:
+    # a square of four panels: left/right of x = 4 on top, a bar below y = 4
+    grid = Grid(
+        8,
+        8,
+        (
+            Panel("a", "t64", 0, (Point(0, 0), Point(4, 0), Point(4, 4), Point(0, 4))),
+            Panel("b", "t64", 0, (Point(4, 0), Point(8, 0), Point(8, 4), Point(4, 4))),
+            Panel("c", "t64", 0, (Point(0, 4), Point(8, 4), Point(8, 8), Point(0, 8))),
+        ),
+    )
+    labels = panel_labels(grid, 8, 8, (0, 0))
+    assert [labels.getpixel((x, 1)) for x in range(8)] == [1] * 4 + [2] * 4
+    assert [labels.getpixel((1, y)) for y in range(8)] == [1] * 4 + [3] * 4
+    assert [labels.getpixel((6, y)) for y in range(8)] == [2] * 4 + [3] * 4
 
-    # two panels meeting on a vertical edge at x = 2, a diagonal edge below
-    rows = [
-        [1, 1, 2, 2],
-        [1, 1, 2, 2],
-        [1, 1, 2, 2],
-        [1, 2, 2, 2],
+
+def test_centre_labels_keep_the_fill_on_diagonal_edges() -> None:
+    from custom_components.lametric_local_extended.sacn import centre_labels
+
+    # two triangles split by the diagonal x + y = 4: centres lie on it
+    polygons = [
+        [(0.0, 0.0), (4.0, 0.0), (0.0, 4.0)],
+        [(4.0, 0.0), (4.0, 4.0), (0.0, 4.0)],
     ]
-    labels = Image.frombytes("L", (4, 4), bytes(v for row in rows for v in row))
-    fixed = fix_vertical_seams(labels)
-    assert [fixed.getpixel((1, y)) for y in range(4)] == [2, 2, 2, 2]
-    assert [fixed.getpixel((0, y)) for y in range(4)] == [1, 1, 1, 1]
+    fill = Image.new("L", (4, 4), 0)
+    draw = ImageDraw.Draw(fill)
+    for index, poly in enumerate(polygons):
+        draw.polygon(poly, fill=index + 1)
+    labels = centre_labels(fill, polygons)
+    for x in range(4):
+        assert labels.getpixel((x, 3 - x)) == fill.getpixel((x, 3 - x))
+    assert labels.getpixel((0, 0)) == 1
+    assert labels.getpixel((3, 3)) == 2
 
 
 def test_renderer_plays_an_effect_on_the_sacn_matrix(monkeypatch) -> None:
@@ -248,9 +268,9 @@ def test_panel_geometry_gives_vertical_edges_to_the_right_panel() -> None:
     left = Panel("l", "t64", 0, (Point(0, 0), Point(16, 0), Point(16, 16)))
     right = Panel("r", "t64", 0, (Point(16, 0), Point(32, 0), Point(16, 16)))
     grid = Grid(32, 16, (left, right))
-    plain = PanelGeometry(grid, 32, 16)
     fixed = PanelGeometry(grid, 32, 16, seams_right=True)
-    column = [fixed.labels.getpixel((15, y)) for y in range(2, 14)]
     right_label = fixed.labels.getpixel((20, 2))
-    assert set(column) == {right_label}
-    assert [plain.labels.getpixel((15, y)) for y in range(2, 14)] != column
+    left_label = fixed.labels.getpixel((12, 2))
+    assert right_label != left_label
+    assert {fixed.labels.getpixel((16, y)) for y in range(1, 14)} == {right_label}
+    assert {fixed.labels.getpixel((15, y)) for y in range(1, 14)} == {left_label}

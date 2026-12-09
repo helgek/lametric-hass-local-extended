@@ -85,10 +85,63 @@ def decode_frames(data: bytes) -> list[tuple[Image.Image, float]]:
     return frames
 
 
-class GifEffect(_LayoutEffect):
-    """Play an animated picture on the panels."""
+MAX_SHEET_SIDE = 4096  # sprite sheets larger than this are refused
 
-    OPTIONS = frozenset({"gif", "gif_image", "fit", "background", "speed", "size"})
+
+def sheet_frames(
+    data: bytes, width: int, height: int, seconds: float
+) -> list[tuple[Image.Image, float]]:
+    """Frames cut from a sprite sheet, row by row, ``seconds`` each.
+
+    Game art often comes as one picture with all frames side by side (e.g.
+    on OpenGameArt). Cells that are fully transparent are left out.
+    """
+    try:
+        picture = Image.open(io.BytesIO(data))
+        if max(picture.size) > MAX_SHEET_SIDE:
+            raise ValueError(f"The sprite sheet is larger than {MAX_SHEET_SIDE} px")
+        sheet = picture.convert("RGBA")
+    except (OSError, Image.DecompressionBombError) as error:
+        raise ValueError(f"The picture cannot be read: {error}") from error
+    if width > sheet.width or height > sheet.height:
+        raise ValueError("frame_width / frame_height exceed the picture")
+    frames: list[tuple[Image.Image, float]] = []
+    for top in range(0, sheet.height - height + 1, height):
+        for left in range(0, sheet.width - width + 1, width):
+            cell = sheet.crop((left, top, left + width, top + height))
+            alpha = cell.getchannel("A").getextrema()
+            if alpha[1] == 0:
+                continue  # empty cell
+            if max(cell.size) > MAX_SIDE:
+                cell.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.NEAREST)
+            frames.append((cell, seconds))
+            if len(frames) >= MAX_FRAMES:
+                return frames
+    if not frames:
+        raise ValueError("The sprite sheet has no frames")
+    return frames
+
+
+class GifEffect(_LayoutEffect):
+    """Play an animated picture on the panels.
+
+    With ``frame_width`` and ``frame_height`` the picture is a sprite sheet:
+    its frames are cut out row by row and shown ``frame_seconds`` each.
+    """
+
+    OPTIONS = frozenset(
+        {
+            "gif",
+            "gif_image",
+            "fit",
+            "background",
+            "speed",
+            "size",
+            "frame_width",
+            "frame_height",
+            "frame_seconds",
+        }
+    )
 
     def configure(self, options: Mapping[str, Any], *, initial: bool) -> None:
         """Check the options; a new picture or fit is laid out again."""
@@ -101,9 +154,36 @@ class GifEffect(_LayoutEffect):
             self.size = 1.0
             self._started = monotonic()
             self._placed: dict[int, Image.Image] = {}
+            self._data: bytes | None = None
+            self.sheet: tuple[int, int] | None = None
+            self.frame_seconds = 0.1
+        sheet_changed = False
+        for key in ("frame_width", "frame_height"):
+            if key in options and options[key] is not None:
+                value = int(options[key])
+                if not 1 <= value <= MAX_SHEET_SIDE:
+                    raise ValueError(f"{key} must be between 1 and {MAX_SHEET_SIDE}")
+        if "frame_width" in options or "frame_height" in options:
+            width = options.get("frame_width", self.sheet[0] if self.sheet else None)
+            height = options.get("frame_height", self.sheet[1] if self.sheet else None)
+            if width is None and height is None:
+                self.sheet = None
+            else:
+                self.sheet = (int(width or height), int(height or width))
+            sheet_changed = True
+        if "frame_seconds" in options:
+            self.frame_seconds = _positive(options["frame_seconds"], "frame_seconds")
+            sheet_changed = True
         if "gif_image" in options:
-            data = options["gif_image"]
-            self.frames = decode_frames(data) if data else builtin_heart()
+            self._data = options["gif_image"] or None
+            sheet_changed = True
+        if sheet_changed:
+            if self._data is None:
+                self.frames = builtin_heart()
+            elif self.sheet is not None:
+                self.frames = sheet_frames(self._data, *self.sheet, self.frame_seconds)
+            else:
+                self.frames = decode_frames(self._data)
             self._started = monotonic()
         if "gif" in options:  # the source as given (the light loads it)
             self.source = None if options["gif"] is None else str(options["gif"])

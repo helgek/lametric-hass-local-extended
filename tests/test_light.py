@@ -1177,3 +1177,45 @@ def test_unknown_stream_template_is_refused() -> None:
     entity, _coordinator = _stream_entity()
     with pytest.raises(ServiceValidationError, match="Unknown stream template"):
         asyncio.run(entity.async_start_template("Nope"))
+
+
+def test_sacn_matrix_switches_sacn_on_in_matrix_mode() -> None:
+    """Sending by sACN switches it on again (a stream switches it off)."""
+    coordinator = _build_sky_coordinator()
+    settings = MagicMock()
+    off = {
+        "enabled": False,
+        "fixture_mode": "matrix",
+        "matrix_mapping": {
+            "matrix_size": {"width": 2, "height": 1},
+            "data_direction": "rows",
+            "display_mode": "triangulated",
+            "data_mapping": [{"uni": 1, "address": 1, "len": 6}],
+        },
+    }
+    settings._async_read_dmx = AsyncMock(return_value=off)
+
+    async def enable(enabled: bool) -> None:
+        settings.dmx = {**off, "enabled": enabled}
+
+    settings.async_set_dmx_enabled = AsyncMock(side_effect=enable)
+    coordinator.app_settings = settings
+    entity = LaMetricLightEntity(coordinator, _sky_description())
+    matrix = asyncio.run(entity._async_sacn_matrix())
+    settings.async_set_dmx_enabled.assert_awaited_once_with(True)
+    assert (matrix.width, matrix.height) == (2, 1)
+
+
+def test_sacn_matrix_leaves_other_modes_alone() -> None:
+    """sACN in another mode than Matrix is not switched on."""
+    coordinator = _build_sky_coordinator()
+    settings = MagicMock()
+    settings._async_read_dmx = AsyncMock(
+        return_value={"enabled": False, "fixture_mode": "panels"}
+    )
+    settings.async_set_dmx_enabled = AsyncMock()
+    coordinator.app_settings = settings
+    entity = LaMetricLightEntity(coordinator, _sky_description())
+    with pytest.raises(ServiceValidationError, match="Matrix"):
+        asyncio.run(entity._async_sacn_matrix())
+    settings.async_set_dmx_enabled.assert_not_awaited()

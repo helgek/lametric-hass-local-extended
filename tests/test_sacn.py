@@ -304,3 +304,41 @@ def test_panel_geometry_on_the_matrix_does_not_grow_past_the_panels() -> None:
     assert geometry.labels.getpixel((9, 9)) == 0
     assert grown.labels.getpixel((9, 9)) == 1
     assert geometry.labels.getpixel((2, 2)) == 1
+
+
+def test_gif_cuts_a_sprite_sheet_into_frames() -> None:
+    import io
+
+    from custom_components.lametric_local_extended.sky_gif import GifEffect
+
+    # 3 x 2 cells of 8 x 8; the last cell is empty
+    sheet = Image.new("RGBA", (24, 16))
+    for index in range(5):
+        x, y = index % 3 * 8, index // 3 * 8
+        sheet.paste((index * 40, 0, 0, 255), (x, y, x + 8, y + 8))
+    buffer = io.BytesIO()
+    sheet.save(buffer, "PNG")
+    effect = GifEffect(
+        16,
+        16,
+        {
+            "gif_image": buffer.getvalue(),
+            "frame_width": 8,
+            "frame_height": 8,
+            "frame_seconds": 0.05,
+        },
+    )
+    assert len(effect.frames) == 5
+    assert all(image.size == (8, 8) for image, _ in effect.frames)
+    assert [image.getpixel((0, 0))[0] for image, _ in effect.frames] == [
+        0,
+        40,
+        80,
+        120,
+        160,
+    ]
+    assert {seconds for _, seconds in effect.frames} == {0.05}
+    effect.update({"frame_width": None, "frame_height": None})
+    assert len(effect.frames) == 1  # the whole picture again
+    with pytest.raises(ValueError, match="exceed"):
+        effect.update({"frame_width": 32, "frame_height": 8})

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0b31 (unreleased)
+
+- sACN in mode Matrix is switched on again by `start_sacn_effect`,
+  `send_sacn_frame` and `sacn_test_pattern` (a stream switches it off);
+  a running stream is stopped first. Other modes are left alone.
+- The SKY light shows `sacn_effect`, `sacn_fps` and `sacn_fps_sent` (frames
+  actually sent per second, not recorded) while an sACN effect runs.
+- `gif` effect: sprite sheets. With `frame_width` / `frame_height` (and
+  `frame_seconds`) a picture with its frames side by side - as game art
+  often comes, e.g. CC0 art from OpenGameArt - is cut into frames row by
+  row; empty cells are skipped.
+
 ## 1.0.0b30 (unreleased)
 
 - sACN `gif` (fit `sprite`/`tile`): one picture pixel is one LED cell again

@@ -793,6 +793,18 @@
                     "description": "gif effect: sprite, fill, tile or panels.",
                     "name": "Fit"
                 },
+                "frame_width": {
+                    "description": "gif effect with a sprite sheet (frames side by side, e.g. from OpenGameArt): width of one frame in pixels.",
+                    "name": "Frame width"
+                },
+                "frame_height": {
+                    "description": "Sprite sheet: height of one frame in pixels.",
+                    "name": "Frame height"
+                },
+                "frame_seconds": {
+                    "description": "Sprite sheet: seconds per frame.",
+                    "name": "Frame duration"
+                },
                 "colors": {
                     "description": "RGB color triplets of the effect.",
                     "name": "Colors"

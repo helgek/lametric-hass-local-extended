@@ -278,6 +278,7 @@ class SkyRenderer:
         # the effect, fps, mask, clock overlay and layout.
         self._lock = threading.Lock()
         self._last_frame: bytes | None = None
+        self._measured_fps: float | None = None
         self._hass = hass
         self._effect = effect
         self._host, self._port = host, port
@@ -342,6 +343,11 @@ class SkyRenderer:
         """Update the running effect's options without racing the render thread."""
         with self._lock:
             self._effect.update(options)
+
+    @property
+    def measured_fps(self) -> float | None:
+        """Frames actually sent per second (over the last STATS_WINDOW)."""
+        return self._measured_fps
 
     @property
     def running(self) -> bool:
@@ -539,6 +545,7 @@ class SkyRenderer:
                 elapsed = now - window_start
                 if elapsed >= STATS_WINDOW:
                     actual = window_frames / elapsed
+                    self._measured_fps = round(actual, 1)
                     LOGGER.debug("SKY renderer sends %.1f FPS", actual)
                     if actual < fps * 0.8:
                         LOGGER.warning(

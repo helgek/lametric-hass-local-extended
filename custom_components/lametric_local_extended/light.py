@@ -405,6 +405,16 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     # gif: a file under /config (or /local/...), an http(s) URL or an icon id
     vol.Optional("gif"): vol.Any(None, vol.Coerce(str)),
     vol.Optional("fit"): vol.In(list(GIF_FITS)),
+    # gif: a sprite sheet (frames side by side), cut into frames of this size
+    vol.Optional("frame_width"): vol.Any(
+        None, vol.All(vol.Coerce(int), vol.Range(min=1, max=4096))
+    ),
+    vol.Optional("frame_height"): vol.Any(
+        None, vol.All(vol.Coerce(int), vol.Range(min=1, max=4096))
+    ),
+    vol.Optional("frame_seconds"): vol.All(
+        vol.Coerce(float), vol.Range(min=0.02, max=10)
+    ),
 }
 START_RENDERER_FIELDS: dict[Any, Any] = {
     vol.Required(CONF_STREAM_EFFECT): vol.In(list(EFFECTS)),
@@ -523,6 +533,9 @@ async def async_setup_entry(
 class LaMetricLightEntity(LaMetricEntity, LightEntity):
     """Light entity backed by LaMetric display state."""
 
+    # changes every few seconds while an sACN effect runs
+    _unrecorded_attributes = frozenset({"sacn_fps_sent"})
+
     def __init__(
         self,
         coordinator: LaMetricCoordinator,
@@ -539,6 +552,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self._stream_render_mode: CanvasRenderMode | None = None
         self._renderer: SkyRenderer | None = None
         self._sacn_renderer: SkyRenderer | None = None
+        self._sacn_effect_name: str | None = None
         self._sacn_grid: Grid | None = None
         self._renderer_effect_name: str | None = None
         # the renderer follows the "Streaming mask" select unless a mask was
@@ -590,9 +604,16 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the current stream state metadata."""
+        sacn: dict[str, Any] = {}
+        if (sacn_renderer := self._sacn_renderer) is not None and sacn_renderer.running:
+            sacn = {
+                "sacn_effect": self._sacn_effect_name,
+                "sacn_fps": sacn_renderer.fps,
+                "sacn_fps_sent": sacn_renderer.measured_fps,
+            }
         stream = self.coordinator.stream_state
         if stream is None:
-            return {}
+            return sacn
 
         renderer = (
             {"renderer_effect": self._renderer_effect_name}
@@ -600,6 +621,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             else {}
         )
         return {
+            **sacn,
             **renderer,
             "stream_status": (
                 STREAM_STATUS_RECEIVING if self.coordinator.streaming else stream.status
@@ -1217,12 +1239,26 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             raise
 
     async def _async_sacn_matrix(self) -> Any:
-        """The SKY's sACN matrix (sACN must be on, mode Matrix)."""
+        """The SKY's sACN matrix; sACN is switched on if it is set to Matrix.
+
+        A stream switches sACN off, so sending by sACN switches it on again
+        (stopping the stream first: the SKY shows one input at a time).
+        """
         settings = self.coordinator.app_settings
         if settings is None:
             raise ServiceValidationError("sACN needs the SKY's settings (private API)")
+        config = await settings._async_read_dmx()  # noqa: SLF001
+        if (
+            config
+            and not config.get("enabled")
+            and config.get("fixture_mode") == "matrix"
+        ):
+            if self._stream_session_id is not None or self._renderer is not None:
+                await self._async_stop_stream()
+            await settings.async_set_dmx_enabled(True)
+            config = settings.dmx
         try:
-            return matrix_from_config(await settings._async_read_dmx())  # noqa: SLF001
+            return matrix_from_config(config)
         except ValueError as error:
             raise ServiceValidationError(
                 f"{error}: switch sACN on and set its mode to Matrix"
@@ -1351,15 +1387,18 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 on_stopped=self._sacn_renderer_stopped,
             )
             self._sacn_renderer = renderer
+            self._sacn_effect_name = effect_name
             await renderer.async_start()
         except ValueError as error:
             self._sacn_renderer = None
             raise ServiceValidationError(str(error)) from error
+        self.async_write_ha_state()
 
     @callback
     def _sacn_renderer_stopped(self) -> None:
         """Forget an sACN renderer that ended on its own."""
         self._sacn_renderer = None
+        self.async_write_ha_state()
 
     async def _async_stop_sacn_renderer(self) -> None:
         """Stop the effect running on the sACN matrix, if any."""

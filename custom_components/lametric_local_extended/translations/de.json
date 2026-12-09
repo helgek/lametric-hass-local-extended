@@ -775,6 +775,18 @@
                     "description": "Effekt gif: sprite, fill, tile oder panels.",
                     "name": "Einpassen"
                 },
+                "frame_width": {
+                    "description": "Effekt gif mit Sprite-Sheet (Einzelbilder nebeneinander, z. B. von OpenGameArt): Breite eines Einzelbilds in Pixeln.",
+                    "name": "Bildbreite"
+                },
+                "frame_height": {
+                    "description": "Sprite-Sheet: Höhe eines Einzelbilds in Pixeln.",
+                    "name": "Bildhöhe"
+                },
+                "frame_seconds": {
+                    "description": "Sprite-Sheet: Sekunden pro Einzelbild.",
+                    "name": "Bilddauer"
+                },
                 "colors": {
                     "description": "RGB-Farbtripel des Effekts.",
                     "name": "Farben"

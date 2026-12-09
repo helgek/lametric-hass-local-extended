@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b20 (unreleased)
+
+- Streaming masks (Hearts, Glitter, digits, ...) land on their panels: they
+  are rasterized on the pixel grid like everything else streamed (on a SKY
+  with panels turned by 45 degrees the masks showed scattered dark cells
+  instead of their pattern).
+
 ## 1.0.0b19 (unreleased)
 
 - Stream effects land on their panels: the SKY stretches the stream canvas
@@ -16,7 +23,6 @@
   43 x 23) is coarser than the cells.
 - Stream previews (template overview / preview, stream preview) show each
   panel's part of the frame as the SKY does.
-- Masks still use the triangle grid; to be checked on a SKY.
 
 ## 1.0.0b18 (unreleased)
 

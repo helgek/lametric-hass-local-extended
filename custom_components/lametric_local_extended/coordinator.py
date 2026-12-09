@@ -45,7 +45,7 @@ from .const import (
     UPDATE_INTERVAL,
 )
 from .polling import Polling
-from .sky_layout import SkyLayout, parse_layout
+from .sky_layout import SkyLayout, parse_layout, stream_grid
 from .sky_mask import rasterize_mask
 
 if TYPE_CHECKING:
@@ -482,7 +482,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         revision = self.mask_catalog_revision
         try:
             mask = await self.hass.async_add_executor_job(
-                rasterize_mask, body, layout.triangle, width, height
+                rasterize_mask, body, stream_grid(layout), width, height
             )
         except ValueError as error:
             raise HomeAssistantError(f"Invalid SKY mask: {error}") from error

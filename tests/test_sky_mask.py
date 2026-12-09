@@ -160,3 +160,17 @@ def test_stream_preview_takes_each_panel_from_the_pixel_grid() -> None:
     image = draw_stream_preview(layout, row * 8, 8, 8, True, 240)
     padding = max(4, 240 // 38)
     assert _pixel(image, (padding + 20, padding + 20))[:3] == (0, 0, 255)
+
+
+def test_mask_follows_the_panel_on_the_pixel_grid() -> None:
+    """Masks are rasterized where the SKY puts the panel: on the pixel grid."""
+    # on the pixel grid the panel sits in the right half of a 24 x 24 layout
+    panel = Panel("a", "t64", 0, (Point(12, 0), Point(24, 0), Point(12, 12)))
+    filler = Panel("z", "t64", 0, (Point(0, 24), Point(1, 24), Point(0, 23)))
+    output = rasterize_mask(SVG, Grid(24, 24, (panel, filler)), 24, 24)
+    masked = [i for i, value in enumerate(output) if value == 0]
+    assert masked  # the grey half of the mask darkens cells
+    on_panel = [i for i in masked if i % 24 >= 12 and i // 24 < 12]
+    on_filler = [i for i in masked if i % 24 < 2 and i // 24 >= 22]
+    assert on_panel
+    assert len(on_panel) + len(on_filler) == len(masked)  # nothing elsewhere

@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from time import monotonic
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -224,6 +224,19 @@ class FadingPixelsLayer:
         return Image.composite(oscillating, self._base, self._included)
 
 
+class FrameOutput(Protocol):
+    """Where a renderer sends its frames instead of an LMSP stream (e.g. sACN)."""
+
+    def open(self) -> None:
+        """Get ready to send (called on the HA loop before the first frame)."""
+
+    def send(self, frame: bytes) -> None:
+        """Send one RGB frame (called on the render thread)."""
+
+    def close(self) -> None:
+        """Stop sending and release the socket."""
+
+
 class SkyRenderer:
     """Send frames of one effect over UDP with a fixed deadline-based cadence."""
 
@@ -232,12 +245,13 @@ class SkyRenderer:
         hass: HomeAssistant,
         *,
         effect: SkyEffect,
-        host: str,
-        port: int,
-        protocol: str,
-        version: int,
-        session_id: str,
         fps: int,
+        host: str = "",
+        port: int = 0,
+        protocol: str = "LMSP",
+        version: int = 1,
+        session_id: str = "",
+        output: FrameOutput | None = None,
         layout: SkyLayout | None = None,
         clock: bool = False,
         clock_color: tuple[int, int, int] | None = None,
@@ -246,10 +260,20 @@ class SkyRenderer:
         fading_pixels: FadingPixelsLayer | None = None,
         on_stopped: Callable[[], None] | None = None,
     ) -> None:
-        """Prepare the packet header and overlays; call async_start to run."""
-        session = bytes.fromhex(session_id)
-        if len(session) != 16:
-            raise ValueError("Invalid stream session ID")
+        """Prepare the packet header and overlays; call async_start to run.
+
+        With ``output`` the frames go there (e.g. sACN) instead of to the LMSP
+        stream given by host, port and session.
+        """
+        self._output = output
+        session = bytes(16)
+        if output is None:
+            try:
+                session = bytes.fromhex(session_id)
+            except ValueError:
+                session = b""
+            if len(session) != 16:
+                raise ValueError("Invalid stream session ID")
         # Guards everything the render thread reads that the HA loop can mutate:
         # the effect, fps, mask, clock overlay and layout.
         self._lock = threading.Lock()
@@ -421,6 +445,10 @@ class SkyRenderer:
             self.render(monotonic())
         except Exception as error:
             raise ValueError(f"Cannot render the first frame: {error}") from error
+        if self._output is not None:
+            self._output.open()
+            self._start_thread(None)
+            return
         loop = asyncio.get_running_loop()
         try:
             infos = await loop.getaddrinfo(
@@ -441,6 +469,9 @@ class SkyRenderer:
                 f"Cannot reach the SKY at {self._host}: {error}"
             ) from error
         self._socket = sock
+        self._start_thread(sock)
+
+    def _start_thread(self, sock: socket.socket | None) -> None:
         self._stop_event.clear()
         self._thread = threading.Thread(
             target=self._run,
@@ -467,19 +498,26 @@ class SkyRenderer:
         self._close()
 
     def _close(self) -> None:
+        if self._output is not None:
+            self._output.close()
         if self._socket is not None:
             self._socket.close()
             self._socket = None
 
-    def _run(self, sock: socket.socket) -> None:
+    def _run(self, sock: socket.socket | None) -> None:
         """Send frames on a dedicated thread, immune to HA loop stalls."""
+        output = self._output
         deadline = monotonic()
         window_start, window_frames = monotonic(), 0
         last_sent = monotonic()
         try:
             while True:
                 frame = self.render(monotonic())
-                sock.send(self._header + frame)
+                if output is not None:
+                    output.send(frame)
+                else:
+                    assert sock is not None
+                    sock.send(self._header + frame)
                 now = monotonic()
 
                 # Read once: fps can change mid-iteration via the setter, and

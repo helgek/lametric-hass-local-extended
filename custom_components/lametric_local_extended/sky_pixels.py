@@ -21,6 +21,7 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+from .sacn import fix_vertical_seams
 from .sky_layout import Grid
 from .sky_render import SkyEffect
 
@@ -141,6 +142,8 @@ def _panel_labels(
     width: int,
     height: int,
     cells: Sequence[int] | None = None,
+    *,
+    seams_right: bool = False,
 ) -> Image.Image:
     """Panel number (1-based) of every canvas pixel, 0 where no panel lies.
 
@@ -150,11 +153,17 @@ def _panel_labels(
     pixels no panel has. Where two panels share a pixel along a diagonal, one
     of them shows the other's colour there - the canvas is coarser than the
     cells (checked on a SKY).
+
+    ``seams_right`` (sACN matrix, finer than the cells): the drawn panels
+    only, a column on a vertical panel edge going to the right panel (checked
+    on a SKY).
     """
     labels = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(labels)
     for index, poly in enumerate(polygons):
         draw.polygon(poly, fill=index + 1)
+    if seams_right:
+        labels, cells = fix_vertical_seams(labels), None
     votes: dict[tuple[int, int], dict[int, int]] = {}
     for index, poly in enumerate(polygons):
         if cells is None or len(poly) != 3:
@@ -193,8 +202,19 @@ class PanelGeometry:
     particles only where light is.
     """
 
-    def __init__(self, grid: Grid | None, width: int, height: int) -> None:
-        """Project the panels onto the canvas."""
+    def __init__(
+        self,
+        grid: Grid | None,
+        width: int,
+        height: int,
+        *,
+        seams_right: bool = False,
+    ) -> None:
+        """Project the panels onto the canvas.
+
+        ``seams_right``: a pixel column on a vertical panel edge belongs to the
+        right panel (sACN matrix: there the LED cells sample it).
+        """
         self.width, self.height = width, height
         if grid is None or not grid.panels:
             polygons = [[(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)]]
@@ -218,14 +238,29 @@ class PanelGeometry:
         ]
         # every canvas pixel belongs to at most one panel (1-based, 0 = none);
         # the panels grow by PANEL_MARGIN into the pixels next to them
-        self.labels = _panel_labels(
-            polygons,
-            width,
-            height,
-            None
-            if grid is None or not grid.panels
-            else [_cells_per_side(grid.panels[i].type) for i in panel_order(grid)],
-        )
+        if seams_right and grid is not None and grid.panels:
+            # drawn in the layout's order (as checked on a SKY), then numbered
+            # left to right like the polygons
+            order = panel_order(grid)
+            drawn = _panel_labels(
+                [polygons[order.index(i)] for i in range(len(order))],
+                width,
+                height,
+                seams_right=True,
+            )
+            table = [0] * 256
+            for position, index in enumerate(order):
+                table[index + 1] = position + 1
+            self.labels = drawn.point(table)
+        else:
+            self.labels = _panel_labels(
+                polygons,
+                width,
+                height,
+                None
+                if grid is None or not grid.panels
+                else [_cells_per_side(grid.panels[i].type) for i in panel_order(grid)],
+            )
         self.coverage = self.labels.point(lambda value: 255 if value else 0)
         self.panel_masks: list[Image.Image] = [
             self.labels.point(lambda value, n=index + 1: 255 if value == n else 0)
@@ -300,6 +335,8 @@ class _LayoutEffect(SkyEffect):
     """An effect that follows the panels (the light sets ``grid``)."""
 
     NEEDS_LAYOUT = True
+    # set by the light for an sACN matrix (see PanelGeometry)
+    seams_right = False
 
     @property
     def grid(self) -> Grid | None:
@@ -315,7 +352,9 @@ class _LayoutEffect(SkyEffect):
     def geometry(self) -> PanelGeometry:
         """The panels on this canvas (whole canvas without a layout)."""
         if getattr(self, "_geometry", None) is None:
-            self._geometry = PanelGeometry(self.grid, self.width, self.height)
+            self._geometry = PanelGeometry(
+                self.grid, self.width, self.height, seams_right=self.seams_right
+            )
         assert self._geometry is not None
         return self._geometry
 

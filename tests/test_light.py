@@ -190,7 +190,12 @@ def test_async_setup_entry_cleans_up_stale_light_for_non_sky_devices() -> None:
     assert mock_cleanup.call_args.args[3] == set()
 
 
-SACN_SERVICES = ("send_sacn_frame", "sacn_test_pattern", "stop_sacn")
+SACN_SERVICES = (
+    "send_sacn_frame",
+    "sacn_test_pattern",
+    "stop_sacn",
+    "start_sacn_effect",
+)
 
 
 def test_async_setup_entry_adds_entity_and_registers_services() -> None:
@@ -219,6 +224,7 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
         ("send_sacn_frame", "_async_send_sacn_frame"),
         ("sacn_test_pattern", "_async_sacn_test_pattern"),
         ("stop_sacn", "_async_stop_sacn"),
+        ("start_sacn_effect", "_async_start_sacn_effect"),
     ]
     calls = [c for c in calls if c.args[0] not in SACN_SERVICES]
     assert calls[-1].args[0] == "start_stream_template"

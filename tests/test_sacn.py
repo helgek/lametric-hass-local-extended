@@ -160,7 +160,7 @@ def test_sender_sends_keeps_alive_and_terminates(monkeypatch) -> None:
 
 
 def test_panel_labels_give_vertical_edge_column_to_right_panel() -> None:
-    from custom_components.lametric_local_extended.sacn import _fix_vertical_seams
+    from custom_components.lametric_local_extended.sacn import fix_vertical_seams
 
     # two panels meeting on a vertical edge at x = 2, a diagonal edge below
     rows = [
@@ -170,6 +170,87 @@ def test_panel_labels_give_vertical_edge_column_to_right_panel() -> None:
         [1, 2, 2, 2],
     ]
     labels = Image.frombytes("L", (4, 4), bytes(v for row in rows for v in row))
-    fixed = _fix_vertical_seams(labels)
+    fixed = fix_vertical_seams(labels)
     assert [fixed.getpixel((1, y)) for y in range(4)] == [2, 2, 2, 2]
     assert [fixed.getpixel((0, y)) for y in range(4)] == [1, 1, 1, 1]
+
+
+def test_renderer_plays_an_effect_on_the_sacn_matrix(monkeypatch) -> None:
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from custom_components.lametric_local_extended import sacn
+    from custom_components.lametric_local_extended.sky_gradient import GradientEffect
+    from custom_components.lametric_local_extended.sky_render import SkyRenderer
+
+    sent: list[bytes] = []
+
+    class FakeSocket:
+        def __init__(self, *_args: object) -> None:
+            self.closed = False
+
+        def setblocking(self, _flag: bool) -> None:
+            pass
+
+        def sendto(self, data: bytes, _address: tuple[str, int]) -> None:
+            sent.append(data)
+
+        def close(self) -> None:
+            self.closed = True
+
+    monkeypatch.setattr(sacn, "_udp_socket", FakeSocket)
+    matrix = matrix_from_config(_config(20, 10))  # 600 channels: 2 universes
+
+    async def run() -> None:
+        hass = MagicMock()
+        hass.loop = asyncio.get_running_loop()
+        effect = GradientEffect(20, 10, {"colors": [(255, 0, 0), (0, 0, 255)]})
+        output = sacn.SacnOutput("192.168.0.50", "test", matrix)
+        renderer = SkyRenderer(hass, effect=effect, fps=20, output=output)
+        await renderer.async_start()
+        await asyncio.sleep(0.2)
+        await renderer.async_stop()
+        assert not renderer.running
+
+    asyncio.run(run())
+    assert len(sent) >= 2 * 3 + 6  # frames of 2 universes, then 3 x 2 ended
+    assert {p[113] << 8 | p[114] for p in sent} == {1, 2}  # universes
+    assert all(p[112] == 0x40 for p in sent[-6:])
+    assert all(p[112] == 0 for p in sent[:-6])
+
+
+def test_renderer_needs_a_session_without_output() -> None:
+    from unittest.mock import MagicMock
+
+    from custom_components.lametric_local_extended.sky_gradient import GradientEffect
+    from custom_components.lametric_local_extended.sky_render import SkyRenderer
+
+    effect = GradientEffect(4, 4, {"colors": [(0, 0, 0)] * 2})
+    with pytest.raises(ValueError, match="Invalid stream session"):
+        SkyRenderer(MagicMock(), effect=effect, fps=10)
+
+
+def test_matrix_grid_moves_the_panels_by_the_area_offset() -> None:
+    from custom_components.lametric_local_extended.sacn import matrix_grid
+
+    panel = Panel("a", "t64", 0, (Point(10, 4), Point(26, 4), Point(10, 20)))
+    grid = Grid(40, 30, (panel,))
+    assert matrix_grid(grid, (0, 0)) is grid
+    moved = matrix_grid(grid, (10, 4))
+    assert moved.panels[0].vertexes == (Point(0, 0), Point(16, 0), Point(0, 16))
+    assert (moved.width, moved.height) == (30, 26)
+
+
+def test_panel_geometry_gives_vertical_edges_to_the_right_panel() -> None:
+    from custom_components.lametric_local_extended.sky_pixels import PanelGeometry
+
+    # two triangles side by side, meeting on the vertical edge x = 16
+    left = Panel("l", "t64", 0, (Point(0, 0), Point(16, 0), Point(16, 16)))
+    right = Panel("r", "t64", 0, (Point(16, 0), Point(32, 0), Point(16, 16)))
+    grid = Grid(32, 16, (left, right))
+    plain = PanelGeometry(grid, 32, 16)
+    fixed = PanelGeometry(grid, 32, 16, seams_right=True)
+    column = [fixed.labels.getpixel((15, y)) for y in range(2, 14)]
+    right_label = fixed.labels.getpixel((20, 2))
+    assert set(column) == {right_label}
+    assert [plain.labels.getpixel((15, y)) for y in range(2, 14)] != column

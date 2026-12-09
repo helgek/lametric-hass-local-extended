@@ -19,13 +19,13 @@ import socket
 import struct
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from PIL import Image, ImageDraw
 
 from .const import LOGGER
-from .sky_layout import Grid
+from .sky_layout import Grid, Point
 
 SACN_PORT = 5568
 UNIVERSE_SLOTS = 512
@@ -194,10 +194,10 @@ def panel_labels(
         draw.polygon(
             [(point.x - ox, point.y - oy) for point in panel.vertexes], fill=index + 1
         )
-    return _fix_vertical_seams(labels)
+    return fix_vertical_seams(labels)
 
 
-def _fix_vertical_seams(labels: Image.Image) -> Image.Image:
+def fix_vertical_seams(labels: Image.Image) -> Image.Image:
     """Give the column left of a vertical panel edge to the right panel.
 
     The polygon fill puts the edge column into the left panel, but the LED
@@ -338,3 +338,75 @@ class SacnSender:
         if self._socket is not None:
             self._socket.close()
             self._socket = None
+
+
+class SacnOutput:
+    """Frames of a renderer (sky_render.SkyRenderer) as sACN to one SKY.
+
+    The renderer sends at its own rate (at least once a second), so no
+    keepalive is needed. Closing tells the SKY the stream ends.
+    """
+
+    def __init__(self, host: str, identifier: str, matrix: SacnMatrix) -> None:
+        """Prepare the output for ``matrix`` of the SKY at ``host``."""
+        self.host = host
+        self.matrix = matrix
+        self.cid = uuid.uuid5(uuid.NAMESPACE_URL, f"lametric-sacn:{identifier}").bytes
+        self._sequence = 0
+        self._socket: socket.socket | None = None
+        self._last: dict[int, bytearray] | None = None
+
+    def open(self) -> None:
+        """Create the socket."""
+        if self._socket is None:
+            self._socket = _udp_socket()
+
+    def _send(
+        self, universes: Mapping[int, bytes | bytearray], terminated: bool
+    ) -> None:
+        sock = self._socket
+        if sock is None:
+            return
+        self._sequence = (self._sequence + 1) & 0xFF
+        for universe, data in universes.items():
+            packet = data_packet(
+                self.cid, universe, self._sequence, bytes(data), terminated=terminated
+            )
+            try:
+                sock.sendto(packet, (self.host, SACN_PORT))
+            except OSError as error:
+                LOGGER.debug("sACN packet to %s not sent: %s", self.host, error)
+
+    def send(self, frame: bytes) -> None:
+        """Send one frame (matrix width x height, row by row)."""
+        universes = frame_universes(self.matrix, frame)
+        self._last = universes
+        self._send(universes, terminated=False)
+
+    def close(self) -> None:
+        """Send the end of the stream (three packets) and close the socket."""
+        last, self._last = self._last, None
+        if last is not None:
+            for _ in range(3):
+                self._send(last, terminated=True)
+        if self._socket is not None:
+            self._socket.close()
+            self._socket = None
+
+
+def matrix_grid(grid: Grid, offset: tuple[int, int]) -> Grid:
+    """The panels of ``grid`` in matrix coordinates (moved by ``offset``)."""
+    ox, oy = offset
+    if not ox and not oy:
+        return grid
+    return Grid(
+        grid.width - ox,
+        grid.height - oy,
+        tuple(
+            replace(
+                panel,
+                vertexes=tuple(Point(p.x - ox, p.y - oy) for p in panel.vertexes),
+            )
+            for panel in grid.panels
+        ),
+    )

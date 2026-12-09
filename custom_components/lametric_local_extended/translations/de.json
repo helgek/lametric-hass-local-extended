@@ -759,6 +759,48 @@
         "stop_sacn": {
             "description": "Senden per sACN beenden; der SKY zeigt nichts, bis neue Daten kommen oder sACN ausgeschaltet wird.",
             "name": "sACN stoppen"
+        },
+        "start_sacn_effect": {
+            "description": "Einen Stream-Effekt (z. B. gif, fire, zones) auf der sACN-Matrix abspielen: jede LED-Zelle bekommt eigene Pixel. sACN muss im Modus Matrix an sein. Nimmt die Optionen des Stream-Renderers außer der Uhr; update_stream_renderer ändert sie, stop_sacn beendet ihn.",
+            "fields": {
+                "effect": {
+                    "description": "Der Effekt, der abgespielt wird.",
+                    "name": "Effekt"
+                },
+                "gif": {
+                    "description": "Effekt gif: LaMetric-Icon-ID, http(s)-URL, /local/... oder eine Datei unter /config.",
+                    "name": "Bild"
+                },
+                "fit": {
+                    "description": "Effekt gif: sprite, fill, tile oder panels.",
+                    "name": "Einpassen"
+                },
+                "colors": {
+                    "description": "RGB-Farbtripel des Effekts.",
+                    "name": "Farben"
+                },
+                "speed": {
+                    "description": "Geschwindigkeit des Effekts.",
+                    "name": "Geschwindigkeit"
+                },
+                "fps": {
+                    "description": "Bilder pro Sekunde, 1-30.",
+                    "name": "Bildrate"
+                },
+                "mask": {
+                    "description": "Masken-ID oder -1 für keine.",
+                    "name": "Maske"
+                },
+                "motion": {
+                    "description": "Hintergrundbewegung, z. B. Wellen.",
+                    "name": "Bewegung"
+                },
+                "fading_pixels": {
+                    "description": "Funkel-Ebene.",
+                    "name": "Funkelnde Pixel"
+                }
+            },
+            "name": "sACN-Effekt starten"
         }
     },
     "selector": {

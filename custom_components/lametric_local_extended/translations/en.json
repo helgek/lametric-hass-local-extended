@@ -777,6 +777,48 @@
         "stop_sacn": {
             "description": "Stop sending by sACN; the SKY shows nothing until new data or until sACN is switched off.",
             "name": "Stop sACN"
+        },
+        "start_sacn_effect": {
+            "description": "Play a stream effect (e.g. gif, fire, zones) on the sACN matrix: every LED cell gets its own pixels. sACN must be on in mode Matrix. Takes the options of a stream renderer except the clock; update_stream_renderer changes them, stop_sacn stops it.",
+            "fields": {
+                "effect": {
+                    "description": "The effect to play.",
+                    "name": "Effect"
+                },
+                "gif": {
+                    "description": "gif effect: LaMetric icon id, http(s) URL, /local/... or a file under /config.",
+                    "name": "Picture"
+                },
+                "fit": {
+                    "description": "gif effect: sprite, fill, tile or panels.",
+                    "name": "Fit"
+                },
+                "colors": {
+                    "description": "RGB color triplets of the effect.",
+                    "name": "Colors"
+                },
+                "speed": {
+                    "description": "Speed of the effect.",
+                    "name": "Speed"
+                },
+                "fps": {
+                    "description": "Frames per second, 1-30.",
+                    "name": "Frame rate"
+                },
+                "mask": {
+                    "description": "Mask ID, or -1 for none.",
+                    "name": "Mask"
+                },
+                "motion": {
+                    "description": "Background motion, e.g. waves.",
+                    "name": "Motion"
+                },
+                "fading_pixels": {
+                    "description": "Sparkle overlay.",
+                    "name": "Fading pixels"
+                }
+            },
+            "name": "Start sACN effect"
         }
     },
     "selector": {

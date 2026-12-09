@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0b27 (unreleased)
+
+- New action `start_sacn_effect`: plays a stream effect (gif, fire, zones,
+  aurora, ...) on the sACN matrix instead of the stream canvas - on the
+  triangle grid (110 x 74) every LED cell gets its own pixels, so diagonal
+  panel edges have no steps. Same options as the stream renderer except the
+  clock; masks are laid on the matrix. `update_stream_renderer` changes the
+  running effect, `stop_sacn` stops it. Starting a stream, a frame or a test
+  pattern by sACN stops it, and it stops a running stream.
+- The renderer can send its frames to another output than the LMSP stream
+  (used for sACN); effects that follow the panels use the panel edges as
+  checked on the SKY for the matrix.
+
 ## 1.0.0b26 (unreleased)
 
 - sACN panels pattern: the zigzag at vertical panel edges is gone. The

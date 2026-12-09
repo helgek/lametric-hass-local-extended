@@ -46,7 +46,7 @@ from .const import (
 )
 from .polling import Polling
 from .sacn import SacnSender
-from .sky_layout import SkyLayout, parse_layout, stream_grid
+from .sky_layout import Grid, SkyLayout, parse_layout, stream_grid
 from .sky_mask import rasterize_mask
 
 if TYPE_CHECKING:
@@ -138,7 +138,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self._last_layout_refresh = None
         self._mask_catalog: dict[str, tuple[str, str]] = {}
         self._last_mask_refresh: float | None = None
-        self._mask_rasters: dict[tuple[str, SkyLayout, int, int], bytes] = {}
+        self._mask_rasters: dict[tuple[str, Grid, int, int], bytes] = {}
         self._mask_images: dict[str, bytes] = {}
         self.mask_catalog_revision = 0
         self.selected_mask_id: str | None = None
@@ -471,13 +471,23 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         )
 
     async def async_get_sky_mask(
-        self, identifier: str, layout: SkyLayout, width: int, height: int
+        self,
+        identifier: str,
+        layout: SkyLayout,
+        width: int,
+        height: int,
+        *,
+        grid: Grid | None = None,
     ) -> bytes:
-        """Download and rasterize a mask from this device only."""
+        """Download and rasterize a mask from this device only.
+
+        ``grid``: the panels to lay it on (default: the stream canvas grid).
+        """
         await self.async_get_sky_masks()
         if identifier not in self._mask_catalog:
             raise HomeAssistantError(f"Unknown SKY mask: {identifier}")
-        cache_key = (identifier, layout, width, height)
+        grid = grid or stream_grid(layout)
+        cache_key = (identifier, grid, width, height)
         if cache_key in self._mask_rasters:
             return self._mask_rasters[cache_key]
 
@@ -485,12 +495,14 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         revision = self.mask_catalog_revision
         try:
             mask = await self.hass.async_add_executor_job(
-                rasterize_mask, body, stream_grid(layout), width, height
+                rasterize_mask, body, grid, width, height
             )
         except ValueError as error:
             raise HomeAssistantError(f"Invalid SKY mask: {error}") from error
         if revision != self.mask_catalog_revision:
-            return await self.async_get_sky_mask(identifier, layout, width, height)
+            return await self.async_get_sky_mask(
+                identifier, layout, width, height, grid=grid
+            )
         self._mask_rasters[cache_key] = mask
         return mask
 

@@ -77,16 +77,19 @@ from .helpers import lametric_api_exception_handler
 from .picture_source import async_load_picture
 from .sacn import (
     TEST_PATTERNS,
+    SacnMatrix,
+    SacnOutput,
     SacnSender,
     frame_universes,
     matrix_from_config,
+    matrix_grid,
     panel_labels,
     pattern_frame,
 )
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
 from .sky_gif import GIF_FITS, GifEffect
 from .sky_gradient import GradientEffect
-from .sky_layout import render_clock, stream_grid
+from .sky_layout import Grid, render_clock, stream_grid
 from .sky_motion import BreatheMotion, WavesMotion
 from .sky_pixels import PIXEL_EFFECTS
 from .sky_render import (
@@ -488,6 +491,9 @@ async def async_setup_entry(
     )
     platform.async_register_entity_service("stop_sacn", {}, "_async_stop_sacn")
     platform.async_register_entity_service(
+        "start_sacn_effect", START_RENDERER_SCHEMA, "_async_start_sacn_effect"
+    )
+    platform.async_register_entity_service(
         SERVICE_UPDATE_STREAM_RENDERER,
         RENDERER_OPTIONS,
         "_async_update_stream_renderer",
@@ -530,6 +536,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self._stream_session_id: str | None = None
         self._stream_render_mode: CanvasRenderMode | None = None
         self._renderer: SkyRenderer | None = None
+        self._sacn_renderer: SkyRenderer | None = None
+        self._sacn_grid: Grid | None = None
         self._renderer_effect_name: str | None = None
         # the renderer follows the "Streaming mask" select unless a mask was
         # given to it explicitly; the selection it shows now
@@ -678,8 +686,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         # Pause before the device switches to streaming: a poll in that moment
         # would time out and mark the entities unavailable.
         # While sACN/DMX input is on the SKY refuses a stream (400 Bad Request)
-        if isinstance(sender := self.coordinator.sacn_sender, SacnSender):
-            await sender.async_stop()  # sACN goes off for the stream
+        await self._async_stop_sacn()  # sACN goes off for the stream
         try:
             await self.coordinator.async_leave_dmx()
         except (LaMetricApiError, HomeAssistantError) as error:
@@ -982,6 +989,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         if self.coordinator.stream_light is self:
             self.coordinator.stream_light = None
         had_stream = self._stream_session_id is not None
+        await self._async_stop_sacn_renderer()
         await self._async_stop_renderer(resume=False)
         self.coordinator.stream_active = False
         if had_stream:
@@ -1110,8 +1118,17 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
     async def _async_apply_renderer_update(self, options: dict[str, Any]) -> None:
         """Change options of the running renderer (update_stream_renderer)."""
         renderer = self._renderer
+        sacn = False
+        if (renderer is None or not renderer.running) and (
+            self._sacn_renderer is not None and self._sacn_renderer.running
+        ):
+            renderer, sacn = self._sacn_renderer, True
         if renderer is None or not renderer.running:
             raise ServiceValidationError("No renderer is running on this stream")
+        if sacn and (
+            CONF_STREAM_CLOCK in options or CONF_STREAM_CLOCK_COLOR in options
+        ):
+            raise ServiceValidationError("The clock is not available by sACN")
         clock = options.pop(CONF_STREAM_CLOCK, None)
         clock_color = options.pop(CONF_STREAM_CLOCK_COLOR, None)
         mask = options.pop(CONF_STREAM_MASK, None)
@@ -1127,18 +1144,20 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 f"Unsupported options for this effect: {', '.join(sorted(unsupported))}"
             )
         layout = await self.coordinator.async_get_sky_layout() if clock else None
-        cells = (
-            await self._async_resolve_mask(
+        if mask is None:
+            cells = None
+        elif sacn:
+            cells = await self._async_sacn_mask(mask, renderer.size)
+        else:
+            cells = await self._async_resolve_mask(
                 mask, self._stream_render_mode, renderer.size, use_selected=False
             )
-            if mask is not None
-            else None
-        )
         width, height = renderer.size
         try:
             if mask is not None:
                 renderer.set_mask(cells)
-                self._renderer_follows_mask = False  # given explicitly
+                if not sacn:
+                    self._renderer_follows_mask = False  # given explicitly
             if clock is not None or clock_color is not None:
                 renderer.set_clock(
                     renderer.clock if clock is None else clock, clock_color, layout
@@ -1214,6 +1233,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             raise ServiceValidationError(str(error)) from error
         if self._stream_session_id is not None or self._renderer is not None:
             await self._async_stop_stream()  # the SKY shows one input at a time
+        await self._async_stop_sacn_renderer()
         sender = self.coordinator.sacn_sender
         if not isinstance(sender, SacnSender) or (
             sender.host != self.coordinator.device.host
@@ -1241,17 +1261,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         matrix = await self._async_sacn_matrix()
         labels = None
         if pattern == "panels":
-            layout = await self.coordinator.async_get_sky_layout()
-            raw = await self.coordinator.private_device.get_layout()
-            key = "triangulated" if matrix.triangle else "pixelated"
-            areas = ((raw.get("areas") or {}).get("freeform") or {}).get(key) or [{}]
-            area = areas[0] if isinstance(areas[0], dict) else {}
-            labels = panel_labels(
-                layout.triangle if matrix.triangle else layout.pixel,
-                matrix.width,
-                matrix.height,
-                (int(area.get("x") or 0), int(area.get("y") or 0)),
-            )
+            grid = await self._async_sacn_grid(matrix)
+            labels = panel_labels(grid, matrix.width, matrix.height, (0, 0))
         frame = pattern_frame(
             pattern,
             matrix.width,
@@ -1264,8 +1275,95 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
 
     async def _async_stop_sacn(self) -> None:
         """Stop sending by sACN (the SKY then shows nothing until new data)."""
+        await self._async_stop_sacn_renderer()
         if isinstance(sender := self.coordinator.sacn_sender, SacnSender):
             await sender.async_stop()
+
+    async def _async_sacn_grid(self, matrix: SacnMatrix) -> Grid:
+        """The panels in matrix coordinates (triangle or pixel grid)."""
+        layout = await self.coordinator.async_get_sky_layout()
+        raw = await self.coordinator.private_device.get_layout()
+        key = "triangulated" if matrix.triangle else "pixelated"
+        areas = ((raw.get("areas") or {}).get("freeform") or {}).get(key) or [{}]
+        area = areas[0] if isinstance(areas[0], dict) else {}
+        return matrix_grid(
+            layout.triangle if matrix.triangle else layout.pixel,
+            (int(area.get("x") or 0), int(area.get("y") or 0)),
+        )
+
+    async def _async_sacn_mask(
+        self, mask: str | None, size: tuple[int, int]
+    ) -> bytes | None:
+        """A mask rasterized on the sACN matrix (None: no mask)."""
+        if mask is None or mask == STREAM_MASK_NONE or self._sacn_grid is None:
+            return None
+        layout = await self.coordinator.async_get_sky_layout()
+        return await self.coordinator.async_get_sky_mask(
+            mask, layout, *size, grid=self._sacn_grid
+        )
+
+    async def _async_start_sacn_effect(self, **options: Any) -> None:
+        """Play a stream effect on the sACN matrix (every LED cell its pixels)."""
+        matrix = await self._async_sacn_matrix()
+        options = dict(options)
+        if options.pop(CONF_STREAM_CLOCK, False) or CONF_STREAM_CLOCK_COLOR in options:
+            raise ServiceValidationError("The clock is not available by sACN")
+        mask = options.pop(CONF_STREAM_MASK, None)
+        fps = options.pop(CONF_STREAM_FPS, MAX_FPS)
+        motion_spec = options.pop(CONF_STREAM_MOTION, None)
+        fading_spec = options.pop(CONF_STREAM_FADING_PIXELS, None)
+        effect_name = options.pop(CONF_STREAM_EFFECT)
+        width, height = matrix.width, matrix.height
+        await self._async_resolve_icon(options)
+        await self._async_resolve_gif(options)
+        grid = await self._async_sacn_grid(matrix)
+        try:
+            effect = EFFECTS[effect_name](width, height, options)
+            if getattr(effect, "NEEDS_LAYOUT", False):
+                effect.seams_right = True  # type: ignore[attr-defined]
+                effect.grid = grid  # type: ignore[attr-defined]
+            motion = _build_motion(width, height, motion_spec)
+            fading_pixels = _build_fading_pixels(width, height, fading_spec)
+        except ValueError as error:
+            raise ServiceValidationError(str(error)) from error
+        self._sacn_grid = grid
+        cells = await self._async_sacn_mask(mask, (width, height))
+        # the SKY shows one input at a time
+        if self._stream_session_id is not None or self._renderer is not None:
+            await self._async_stop_stream()
+        await self._async_stop_sacn()
+        output = SacnOutput(
+            self.coordinator.device.host,
+            self.coordinator.config_entry.entry_id,
+            matrix,
+        )
+        try:
+            renderer = SkyRenderer(
+                self.hass,
+                effect=effect,
+                fps=fps,
+                mask=cells,
+                motion=motion,
+                fading_pixels=fading_pixels,
+                output=output,
+                on_stopped=self._sacn_renderer_stopped,
+            )
+            self._sacn_renderer = renderer
+            await renderer.async_start()
+        except ValueError as error:
+            self._sacn_renderer = None
+            raise ServiceValidationError(str(error)) from error
+
+    @callback
+    def _sacn_renderer_stopped(self) -> None:
+        """Forget an sACN renderer that ended on its own."""
+        self._sacn_renderer = None
+
+    async def _async_stop_sacn_renderer(self) -> None:
+        """Stop the effect running on the sACN matrix, if any."""
+        renderer, self._sacn_renderer = self._sacn_renderer, None
+        if renderer is not None:
+            await renderer.async_stop()
 
     async def _async_apply_stream_overlays(
         self,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b21 (unreleased)
+
+- Errors from the device now carry its own answer (e.g. why a stream could
+  not start) instead of only "API error".
+- The template choice of `start_stream_template` lists all templates.
+- Device infos are set as attributes (HA 2026.12 deprecation warning).
+
 ## 1.0.0b20 (unreleased)
 
 - Streaming masks (Hearts, Glitter, digits, ...) land on their panels: they

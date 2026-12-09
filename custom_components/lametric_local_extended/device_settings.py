@@ -587,9 +587,9 @@ def sacn_device_info(parent: LaMetricCoordinator) -> DeviceInfo:
         return info
     entry = getattr(parent, "config_entry", None)
     entry_id = entry.entry_id if entry is not None else None
-    info["suggested_area"] = _parent_area_name(hass, serial, entry_id)
+    info.suggested_area = _parent_area_name(hass, serial, entry_id)
     if (device_id := _parent_device_id(hass, serial, entry_id)) is not None:
-        info["via_device_id"] = device_id
+        info.via_device_id = device_id
     return info
 
 

@@ -180,7 +180,7 @@ def effect_device_info(
         suggested_area=place.area,
     )
     if place.parent_device_id:
-        info["via_device_id"] = place.parent_device_id
+        info.via_device_id = place.parent_device_id
     return info
 
 

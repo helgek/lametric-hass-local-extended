@@ -90,9 +90,9 @@ def stream_device_info(
         model="SKY stream",
     )
     if parent_id is not None:
-        info["via_device_id"] = parent_id
+        info.via_device_id = parent_id
     if area_name is not None:
-        info["suggested_area"] = area_name
+        info.suggested_area = area_name
     return info
 
 

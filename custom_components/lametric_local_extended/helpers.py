@@ -41,13 +41,15 @@ async def async_handle_lametric_call[ReturnT](
             )
         ) from error
     except LaMetricApiError as error:
-        raise HomeAssistantError(
-            _format_error_message(
-                api_error_message,
-                host=host,
-                default=f"API error when communicating with LaMetric device at {host}",
-            )
-        ) from error
+        message = _format_error_message(
+            api_error_message,
+            host=host,
+            default=f"API error when communicating with LaMetric device at {host}",
+        )
+        # the device's own answer says what went wrong
+        if detail := str(error).strip():
+            message = f"{message.rstrip('.')}: {detail}"
+        raise HomeAssistantError(message) from error
 
     return result
 

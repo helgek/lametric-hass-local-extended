@@ -1,8 +1,8 @@
-"""Ready-made stream templates of the "SKY Stream" device.
+"""Ready-made stream templates of the "SKY Effects" device.
 
 Every template is a set of stream renderer options (as for start_stream's
 ``renderer``), started with the "Stream template" select or the
-``start_stream_template`` action, whose options can override any of them
+``start_effect`` action (template), whose options can override any of them
 (e.g. the colours of the album cover for "Music"). ``mask`` chooses the
 streaming mask (an id from get_sky_masks, ``none`` for none); without it the
 mask chosen in the "Streaming mask" select stays.

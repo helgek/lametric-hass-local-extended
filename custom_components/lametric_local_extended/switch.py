@@ -94,7 +94,7 @@ async def async_setup_entry(
         for description in SWITCHES
         if description.available(coordinator.data)
     )
-    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Effects" device
         async_add_entities(stream_switches(hass, coordinator))
 
     if not effect_settings_enabled(config_entry):

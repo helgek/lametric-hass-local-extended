@@ -42,8 +42,11 @@ from .const import (
     LOGGER,
     PRIVATE_API_REFRESH_INTERVAL,
     STREAM_MASK_NONE,
+    STREAM_STATUS_RECEIVING,
+    STREAMING_POLL_INTERVAL,
     UPDATE_INTERVAL,
 )
+from .dmx_takeover import DmxTakeover
 from .polling import Polling
 from .sacn import SacnSender
 from .sky_layout import Grid, SkyLayout, parse_layout, stream_grid
@@ -105,14 +108,19 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self.stream_frame: Callable[[], tuple[bytes, int, int, bool] | None] | None = (
             None
         )
-        # the "SKY Stream" device: the light that streams, what started the
+        # the "SKY Effects" device: the light that streams, what started the
         # stream (template / script / music / night / ...), the template and
         # the renderer's current settings (clock, waves, ...)
         self.stream_light: Any = None
         self.stream_source: str | None = None
         self.stream_template: str | None = None
+        self._last_stream_poll = 0.0
+        self._stream_gone_polls = 0
+        # where the running effect is shown: "stream", "sacn" or None
+        self.effect_output: str | None = None
+        self.dmx_takeover = DmxTakeover(hass, config_entry.entry_id)
         self.stream_controls: dict[str, Any] = {}
-        # changes made with the SKY Stream device, per template (kept)
+        # changes made with the SKY Effects device, per template (kept)
         self.stream_custom: dict[str, dict[str, Any]] = {}
         self._stream_custom_store: Store[dict[str, Any]] = Store(
             hass, 1, f"{DOMAIN}.stream_custom.{config_entry.entry_id}"
@@ -132,6 +140,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             password=data.get(CONF_PORTAL_PASSWORD) or "",
             session=async_get_clientsession(hass),
             is_streaming=lambda: self.streaming,
+            # the device API key when the web portal login is rejected
+            fallback=(data[CONF_API_KEY], "") if data.get(CONF_PORTAL_KEY) else None,
         )
         self._consecutive_connection_failures = 0
         self.sky_layout = None
@@ -185,6 +195,12 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         During a local stream all reads, including stream status, stay cached.
         """
         if self.streaming:
+            if (
+                self.data is not None
+                and monotonic() - self._last_stream_poll
+                >= STREAMING_POLL_INTERVAL.total_seconds()
+            ):
+                return await self._async_poll_during_stream(self.data)
             if self.data is not None:
                 return self.data
             if (cached := self._cached_state) is not None:
@@ -270,6 +286,62 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
 
         return device_state
 
+    async def _async_poll_during_stream(self, last: DeviceState) -> DeviceState:
+        """Read device state and stream status now and then during a stream.
+
+        So a stream ended elsewhere (the LaMetric app, another program) is
+        noticed: when the SKY no longer receives on two reads in a row, the
+        stream is cleaned up here. A failed read keeps the last state.
+        """
+        self._last_stream_poll = monotonic()
+        device = self.device
+        device.reads_allowed = True
+        try:
+            state = await self._async_fetch_device_state()
+            stream = await device.stream_state
+        except (
+            UpdateFailed,
+            LaMetricApiError,
+            TimeoutError,
+            aiohttp.ClientError,
+        ) as error:
+            LOGGER.debug(
+                "Keeping the last state of %s while it streams: %s", device.host, error
+            )
+            return last
+        finally:
+            device.reads_allowed = False
+        if getattr(stream, "status", None) == STREAM_STATUS_RECEIVING:
+            self._stream_gone_polls = 0
+        else:
+            self._stream_gone_polls += 1
+            if self._stream_gone_polls >= 2:
+                self._stream_gone_polls = 0
+                LOGGER.info(
+                    "%s no longer receives the stream; cleaning up", device.host
+                )
+                self.config_entry.async_create_background_task(
+                    self.hass, self._async_stream_ended(), f"{DOMAIN} stream ended"
+                )
+        self._cache_state(state)
+        return state
+
+    async def _async_stream_ended(self) -> None:
+        light = self.stream_light
+        stop = getattr(light, "_async_stop_stream", None)
+        if stop is None:
+            await self.async_set_stream_active(False)
+            return
+        try:
+            await stop()
+        except HomeAssistantError as error:
+            LOGGER.debug("Ended stream not stopped cleanly: %s", error)
+
+    @property
+    def effect_active(self) -> bool:
+        """Whether an effect (or a stream) is shown, by stream or by sACN."""
+        return self.streaming or self.effect_output == "sacn"
+
     @property
     def streaming(self) -> bool:
         """Return the local stream flag, without querying the device."""
@@ -296,6 +368,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         if active == self.stream_active:
             return
         self.stream_active = active
+        self._last_stream_poll = monotonic()  # first slow poll in a while
+        self._stream_gone_polls = 0
         if active:
             self.device.cached_stream_state = self.stream_state
             if not self.last_update_success and self.data is not None:
@@ -306,6 +380,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self.stream_source = None
         self.stream_template = None
         self.stream_controls = {}
+        if self.effect_output == "stream":
+            self.effect_output = None
         await self.async_request_refresh()
         if self.data is not None and self.data.model == DeviceModels.SKY:
             self.async_schedule_mask_prefetch()
@@ -743,7 +819,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         return None
 
     async def async_load_stream_custom(self) -> None:
-        """Load the template changes made with the SKY Stream device."""
+        """Load the template changes made with the SKY Effects device."""
         stored = await self._stream_custom_store.async_load()
         self.stream_custom = {
             key: value

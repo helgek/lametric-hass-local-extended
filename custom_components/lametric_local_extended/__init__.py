@@ -377,6 +377,10 @@ async def _async_setup_app_settings(
             if config_entry.data.get(CONF_PORTAL_KEY)
             else ""
         ),
+        # the device API key when the web portal login is rejected
+        fallback=(config_entry.data[CONF_API_KEY], "")
+        if config_entry.data.get(CONF_PORTAL_KEY)
+        else None,
     )
     api.lab = coordinator.lab
     app_settings = SkyAppSettingsCoordinator(hass, config_entry, api, selected)

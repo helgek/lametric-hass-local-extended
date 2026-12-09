@@ -124,12 +124,18 @@ class LaMetricPrivateApi:
         key: str | None = None,
         password: str = "",
         timeout: float = DEFAULT_TIMEOUT,
+        fallback: tuple[str, str] | None = None,
     ) -> None:
-        """Create a client for the device at ``host`` (port 80)."""
+        """Create a client for the device at ``host`` (port 80).
+
+        ``fallback``: other credentials (key, password), tried once when the
+        SKY rejects the key (401/403); the ones that work are kept.
+        """
         self.host = host
         self._session = session
         self._key = key
         self._password = password
+        self._fallback = fallback
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         self.lab: Any = None  # polling values (polling.py)
 
@@ -161,7 +167,16 @@ class LaMetricPrivateApi:
             await asyncio.sleep(gap)
         started = time.monotonic()
         try:
-            result = await self._do_request(method, path, json, authorised)
+            try:
+                result = await self._do_request(method, path, json, authorised)
+            except LaMetricPrivateApiAuthError:
+                if not authorised or self._fallback is None:
+                    raise
+                (self._key, self._password), self._fallback = (
+                    self._fallback,
+                    (self._key or "", self._password),
+                )
+                result = await self._do_request(method, path, json, authorised)
         except LaMetricPrivateApiError as error:
             if lab is not None:
                 lab.record_v1(method, path, time.monotonic() - started, str(error))

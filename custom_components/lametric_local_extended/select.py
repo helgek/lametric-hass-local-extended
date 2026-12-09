@@ -124,7 +124,7 @@ async def async_setup_entry(
         for description in SELECTS
         if description.available(coordinator.data)
     )
-    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Effects" device
         async_add_entities(
             [
                 LaMetricStreamMaskSelect(coordinator, hass),
@@ -183,7 +183,7 @@ class LaMetricStreamMaskSelect(LaMetricEntity, SelectEntity):
     def __init__(
         self, coordinator: LaMetricCoordinator, hass: HomeAssistant | None = None
     ) -> None:
-        """Initialize the dynamic choices (on the "SKY Stream" device)."""
+        """Initialize the dynamic choices (on the "SKY Effects" device)."""
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.data.serial_number}-stream_mask"
         if hass is not None:

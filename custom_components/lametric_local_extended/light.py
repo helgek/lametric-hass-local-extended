@@ -25,6 +25,7 @@ from homeassistant.helpers.entity_platform import (
     AddConfigEntryEntitiesCallback,
     async_get_current_platform,
 )
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 from homeassistant.util.color import brightness_to_value, value_to_brightness
 from lametric import (
@@ -48,17 +49,20 @@ from .const import (
     CONF_STREAM_LIFT_BRIGHTNESS,
     CONF_STREAM_MASK,
     CONF_STREAM_MOTION,
-    CONF_STREAM_RENDERER,
     CONF_STREAM_RGB_DATA,
     CONF_STREAM_SESSION_ID,
     CONF_STREAM_TRANSITION,
     LOGGER,
+    OUTPUT_AUTO,
+    OUTPUT_SACN,
+    OUTPUT_STREAM,
+    OUTPUTS,
+    SACN_EFFECTS,
     SERVICE_GET_SKY_LAYOUT,
     SERVICE_GET_SKY_MASKS,
     SERVICE_SEND_STREAM_DATA,
     SERVICE_START_STREAM,
     SERVICE_STOP_STREAM,
-    SERVICE_UPDATE_STREAM_RENDERER,
     STREAM_MASK_NONE,
     STREAM_STATUS_RECEIVING,
 )
@@ -66,6 +70,7 @@ from .coordinator import (
     LaMetricConfigEntry,
     LaMetricCoordinator,
 )
+from .dmx_takeover import matrix_config, same_matrix
 from .effect_entities import (
     build_effect_entities,
     effect_devices,
@@ -366,7 +371,7 @@ def _build_fading_pixels(
     return FadingPixelsLayer(width, height, **spec)
 
 
-# Options shared by the renderer of start_stream and update_stream_renderer.
+# Options of the effects: start_effect and update_effect.
 RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional(CONF_STREAM_FPS): _coerce_fps,
     vol.Optional(CONF_STREAM_CLOCK): bool,
@@ -448,7 +453,7 @@ async def async_setup_entry(
     async_add_entities(
         LaMetricLightEntity(coordinator, description) for description in LIGHTS
     )
-    async_add_entities(stream_lights(hass, coordinator))  # "SKY Stream" device
+    async_add_entities(stream_lights(hass, coordinator))  # "SKY Effects" device
 
     platform = async_get_current_platform()
     platform.async_register_entity_service(
@@ -465,10 +470,7 @@ async def async_setup_entry(
     )
     platform.async_register_entity_service(
         SERVICE_START_STREAM,
-        {
-            vol.Required(CONF_STREAM_CONFIG): _coerce_stream_config,
-            vol.Optional(CONF_STREAM_RENDERER): START_RENDERER_SCHEMA,
-        },
+        {vol.Required(CONF_STREAM_CONFIG): _coerce_stream_config},
         "_async_start_stream",
         supports_response=SupportsResponse.OPTIONAL,
     )
@@ -505,22 +507,21 @@ async def async_setup_entry(
     )
     platform.async_register_entity_service("stop_sacn", {}, "_async_stop_sacn")
     platform.async_register_entity_service(
-        "start_sacn_effect", START_RENDERER_FIELDS, "_async_start_sacn_effect"
-    )
-    platform.async_register_entity_service(
-        SERVICE_UPDATE_STREAM_RENDERER,
-        RENDERER_OPTIONS,
-        "_async_update_stream_renderer",
-    )
-    platform.async_register_entity_service(
-        "start_stream_template",
+        "start_effect",
         {
-            vol.Required("template"): vol.In([TEMPLATE_OFF, *TEMPLATES]),
+            vol.Exclusive("template", "what"): vol.In(list(TEMPLATES)),
+            vol.Exclusive(CONF_STREAM_EFFECT, "what"): vol.In(list(EFFECTS)),
+            vol.Optional("output"): vol.In(OUTPUTS),
             vol.Optional("source"): vol.All(str, vol.Length(min=1, max=40)),
+            vol.Optional("stream_config"): _coerce_stream_config,
             **RENDERER_OPTIONS,
         },
-        "_async_start_stream_template",
+        "_async_start_effect",
     )
+    platform.async_register_entity_service(
+        "update_effect", RENDERER_OPTIONS, "_async_update_effect"
+    )
+    platform.async_register_entity_service("stop_effect", {}, "async_stop_effect")
 
     if not effect_settings_enabled(config_entry):
         return
@@ -530,6 +531,35 @@ async def async_setup_entry(
         EffectSkyLight(coordinator, LIGHTS[0], ref, device_info)
         for ref, device_info in effect_devices(hass, config_entry)
     )
+
+
+def _effect_controls(
+    name: str,
+    colors: Any,
+    effect: Any,
+    options: dict[str, Any],
+    *,
+    clock: bool,
+    clock_color: Any,
+    motion: Any,
+    fading_pixels: Any,
+    motion_spec: Any,
+    fading_spec: Any,
+) -> dict[str, Any]:
+    """What the "SKY Effects" device shows and changes of the running effect."""
+    return {
+        "effect": name,
+        "colors": [list(color) for color in colors] if colors else None,
+        "clock": bool(clock),
+        "clock_color": clock_color,
+        "waves": motion is not None,
+        "sparkle": fading_pixels is not None,
+        "gradient_angle": getattr(effect, "_angle", None),
+        "wave_seconds": getattr(motion, "wave_seconds", None),
+        "options": dict(options),
+        "motion": motion_spec,
+        "fading_pixels": fading_spec,
+    }
 
 
 class LaMetricLightEntity(LaMetricEntity, LightEntity):
@@ -607,6 +637,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the current stream state metadata."""
         sacn: dict[str, Any] = {}
+        if self.coordinator.effect_output:
+            sacn["effect_output"] = self.coordinator.effect_output
         if (sacn_renderer := self._sacn_renderer) is not None and sacn_renderer.running:
             sacn = {
                 "sacn_effect": self._sacn_effect_name,
@@ -711,10 +743,11 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         await self._async_stop_renderer(resume=False)
         # Pause before the device switches to streaming: a poll in that moment
         # would time out and mark the entities unavailable.
-        # While sACN/DMX input is on the SKY refuses a stream (400 Bad Request)
-        await self._async_stop_sacn()  # sACN goes off for the stream
+        # While sACN/DMX input is on the SKY refuses a stream (400 Bad Request):
+        # switched off for the stream, as before when the effects end
+        await self._async_halt_sacn()
         try:
-            await self.coordinator.async_leave_dmx()
+            await self._async_dmx_off()
         except (LaMetricApiError, HomeAssistantError) as error:
             LOGGER.debug("sACN not switched off before streaming: %s", error)
         await self.coordinator.async_set_stream_active(True)
@@ -909,19 +942,19 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self._renderer_effect_name = name
         self.coordinator.stream_source = SOURCE_SCRIPT
         self.coordinator.stream_template = None
-        self.coordinator.stream_controls = {
-            "effect": name,
-            "colors": [list(color) for color in colors] if colors else None,
-            "clock": bool(prepared.get("clock")),
-            "clock_color": prepared.get("clock_color"),
-            "waves": prepared.get("motion") is not None,
-            "sparkle": prepared.get("fading_pixels") is not None,
-            "gradient_angle": getattr(prepared["effect"], "_angle", None),
-            "wave_seconds": getattr(prepared.get("motion"), "wave_seconds", None),
-            "options": dict(effect_options),
-            "motion": motion_spec,
-            "fading_pixels": fading_spec,
-        }
+        self.coordinator.effect_output = OUTPUT_STREAM
+        self.coordinator.stream_controls = _effect_controls(
+            name,
+            colors,
+            prepared["effect"],
+            effect_options,
+            clock=bool(prepared.get("clock")),
+            clock_color=prepared.get("clock_color"),
+            motion=prepared.get("motion"),
+            fading_pixels=prepared.get("fading_pixels"),
+            motion_spec=motion_spec,
+            fading_spec=fading_spec,
+        )
         triangle = self._stream_render_mode == CanvasRenderMode.TRIANGLE
 
         def _frame() -> tuple[bytes, int, int, bool] | None:
@@ -1005,10 +1038,19 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 await self.coordinator.async_set_stream_active(False)
 
     async def async_added_to_hass(self) -> None:
-        """The SKY's own light is the one the "SKY Stream" device streams with."""
+        """The SKY's own light is the one the "SKY Effects" device plays with."""
         await super().async_added_to_hass()
         if type(self) is LaMetricLightEntity:
             self.coordinator.stream_light = self
+            # Home Assistant stopped during an effect: sACN settings as before
+            self.async_on_remove(
+                async_call_later(self.hass, 30, self._restore_after_restart)
+            )
+
+    @callback
+    def _restore_after_restart(self, _now: Any) -> None:
+        if not self.coordinator.effect_active:
+            self.hass.async_create_task(self._async_release_dmx())
 
     async def async_will_remove_from_hass(self) -> None:
         """Stop rendering when the entity goes away."""
@@ -1039,7 +1081,14 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         ),
     )
     async def _async_stop_stream(self) -> None:
-        """Stop an active pixel-streaming session (SKY only)."""
+        """Stop an active pixel-streaming session; sACN as before the effects."""
+        try:
+            await self._async_end_stream()
+        finally:
+            await self._async_release_dmx()
+
+    async def _async_end_stream(self) -> None:
+        """Stop the stream (another effect or input follows)."""
         await self._async_stop_renderer(resume=False)
         try:
             await self.coordinator.device.stop_stream()
@@ -1048,7 +1097,14 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             self._stream_render_mode = None
             await self.coordinator.async_set_stream_active(False)
 
-    async def _async_update_stream_renderer(self, **options: Any) -> None:
+    async def async_stop_effect(self) -> None:
+        """Stop the running effect, stream or sACN; sACN as before."""
+        if self._stream_session_id is not None or self._renderer is not None:
+            await self._async_end_stream()
+        await self._async_halt_sacn()
+        await self._async_release_dmx()
+
+    async def _async_update_effect(self, **options: Any) -> None:
         """Change options of the running renderer; omitted options stay as they are."""
         await self._async_apply_renderer_update(dict(options))
         controls = self.coordinator.stream_controls
@@ -1085,19 +1141,35 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 shown[key] = value
         self.coordinator.async_update_listeners()
 
+    def _resolve_output(self, effect_name: str, output: str | None) -> str:
+        """Stream or sACN for an effect ("auto": by what the effect shows)."""
+        if output is None:
+            output = str(
+                self.coordinator.stream_custom.get("_settings", {}).get(
+                    "output", OUTPUT_AUTO
+                )
+            )
+        if output == OUTPUT_AUTO:
+            if self.coordinator.app_settings is None:
+                return OUTPUT_STREAM  # sACN needs the private API
+            return OUTPUT_SACN if effect_name in SACN_EFFECTS else OUTPUT_STREAM
+        if output == OUTPUT_SACN and self.coordinator.app_settings is None:
+            raise ServiceValidationError("sACN needs the SKY's settings (private API)")
+        return output
+
     async def async_start_template(
         self,
         template: str,
         source: str = SOURCE_TEMPLATE,
         overrides: dict[str, Any] | None = None,
+        output: str | None = None,
     ) -> None:
-        """Start a stream template ("Off" stops the stream)."""
+        """Start a template ("Off" stops the effect), by stream or sACN."""
         if template == TEMPLATE_OFF:
-            if self._stream_session_id is not None:
-                await self._async_stop_stream()
+            await self.async_stop_effect()
             return
         if template not in TEMPLATES:
-            raise ServiceValidationError(f"Unknown stream template: {template}")
+            raise ServiceValidationError(f"Unknown template: {template}")
         options = {
             **TEMPLATES[template],
             **self.coordinator.stream_custom.get(template, {}),
@@ -1108,16 +1180,35 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         options = {**START_RENDERER_SCHEMA(options), **(overrides or {})}
         if CONF_STREAM_MASK in options:
             mask = options.pop(CONF_STREAM_MASK)
-        if mask is not _OMITTED:
-            await self.coordinator.async_set_mask_selection(
-                None if mask in (None, STREAM_MASK_NONE) else str(mask)
-            )
+        chosen = self._resolve_output(options[CONF_STREAM_EFFECT], output)
+        if chosen == OUTPUT_SACN:
+            if mask not in (_OMITTED, None):
+                options[CONF_STREAM_MASK] = str(mask)
+            await self._async_start_sacn_effect(**options)
+        else:
+            if mask is not _OMITTED:
+                await self.coordinator.async_set_mask_selection(
+                    None if mask in (None, STREAM_MASK_NONE) else str(mask)
+                )
+            await self._async_start_stream_effect(options)
+        self.coordinator.stream_source = source
+        self.coordinator.stream_template = template
+        settings = self.coordinator.stream_custom.setdefault("_settings", {})
+        if settings.get("last_template") != template:
+            settings["last_template"] = template
+            self.coordinator.save_stream_custom()
+        self.coordinator.async_update_listeners()
+
+    async def _async_start_stream_effect(
+        self, options: dict[str, Any], config: StreamConfig | None = None
+    ) -> None:
+        """Start an effect as a stream (stopping an sACN effect first)."""
         if self._stream_session_id is not None:
             try:
-                await self._async_stop_stream()
+                await self._async_end_stream()
             except HomeAssistantError as error:
                 LOGGER.debug("Previous stream not stopped: %s", error)
-        config = StreamConfig.from_dict(
+        config = config or StreamConfig.from_dict(
             {
                 "fill_type": "scale",
                 "render_mode": "triangle",
@@ -1127,22 +1218,35 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         result = await self._async_start_stream(config, options)
         if not result.get("success"):
             raise HomeAssistantError(result.get("message", "Stream not started"))
-        self.coordinator.stream_source = source
-        self.coordinator.stream_template = template
-        settings = self.coordinator.stream_custom.setdefault("_settings", {})
-        if settings.get("last_template") != template:
-            settings["last_template"] = template
-            self.coordinator.save_stream_custom()
+
+    async def _async_start_effect(
+        self,
+        template: str | None = None,
+        output: str | None = None,
+        source: str | None = None,
+        stream_config: StreamConfig | None = None,
+        **options: Any,
+    ) -> None:
+        """Action start_effect: a template or an effect, by stream or sACN."""
+        if template is not None:
+            if CONF_STREAM_EFFECT in options:
+                raise ServiceValidationError("Give either template or effect")
+            await self.async_start_template(
+                template, source or SOURCE_SCRIPT, options, output
+            )
+            return
+        if CONF_STREAM_EFFECT not in options:
+            raise ServiceValidationError("Give a template or an effect")
+        chosen = self._resolve_output(options[CONF_STREAM_EFFECT], output)
+        if chosen == OUTPUT_SACN:
+            await self._async_start_sacn_effect(**options)
+        else:
+            await self._async_start_stream_effect(options, stream_config)
+        self.coordinator.stream_source = source or SOURCE_SCRIPT
         self.coordinator.async_update_listeners()
 
-    async def _async_start_stream_template(
-        self, template: str, source: str | None = None, **overrides: Any
-    ) -> None:
-        """Action start_stream_template."""
-        await self.async_start_template(template, source or SOURCE_SCRIPT, overrides)
-
     async def _async_apply_renderer_update(self, options: dict[str, Any]) -> None:
-        """Change options of the running renderer (update_stream_renderer)."""
+        """Change options of the running effect (update_effect)."""
         renderer = self._renderer
         sacn = False
         if (renderer is None or not renderer.running) and (
@@ -1150,7 +1254,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         ):
             renderer, sacn = self._sacn_renderer, True
         if renderer is None or not renderer.running:
-            raise ServiceValidationError("No renderer is running on this stream")
+            raise ServiceValidationError("No effect is running")
         clock = options.pop(CONF_STREAM_CLOCK, None)
         clock_color = options.pop(CONF_STREAM_CLOCK_COLOR, None)
         mask = options.pop(CONF_STREAM_MASK, None)
@@ -1236,39 +1340,63 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 raise ServiceValidationError(str(error)) from error
             raise
 
-    async def _async_sacn_matrix(self) -> Any:
-        """The SKY's sACN matrix; sACN is switched on if it is set to Matrix.
+    async def _async_raw_area(self, triangle: bool = True) -> dict[str, Any]:
+        """The freeform area of the raw layout (matrix size and offset)."""
+        raw = await self.coordinator.private_device.get_layout()
+        key = "triangulated" if triangle else "pixelated"
+        areas = ((raw.get("areas") or {}).get("freeform") or {}).get(key) or [{}]
+        return areas[0] if isinstance(areas[0], dict) else {}
 
-        A stream switches sACN off, so sending by sACN switches it on again
-        (stopping the stream first: the SKY shows one input at a time).
+    async def _async_sacn_matrix(self) -> Any:
+        """Set sACN up as the matrix of the current layout and return it.
+
+        The configuration before is kept and comes back when the effects end
+        (dmx_takeover); a stream is stopped first (one input at a time).
         """
         settings = self.coordinator.app_settings
         if settings is None:
             raise ServiceValidationError("sACN needs the SKY's settings (private API)")
-        config = await settings._async_read_dmx()  # noqa: SLF001
-        if (
-            config
-            and not config.get("enabled")
-            and config.get("fixture_mode") == "matrix"
-        ):
-            if self._stream_session_id is not None or self._renderer is not None:
-                await self._async_stop_stream()
-            await settings.async_set_dmx_enabled(True)
-            config = settings.dmx
+        if self._stream_session_id is not None or self._renderer is not None:
+            await self._async_end_stream()
+        current = await settings._async_read_dmx() or {}  # noqa: SLF001
         try:
-            return matrix_from_config(config)
+            wanted = matrix_config(current, await self._async_raw_area())
         except ValueError as error:
-            raise ServiceValidationError(
-                f"{error}: switch sACN on and set its mode to Matrix"
-            ) from error
+            raise ServiceValidationError(str(error)) from error
+        await self.coordinator.dmx_takeover.async_apply(
+            settings, current if same_matrix(current, wanted) else wanted
+        )
+        try:
+            return matrix_from_config(settings.dmx)
+        except ValueError as error:
+            raise ServiceValidationError(f"sACN matrix not usable: {error}") from error
+
+    async def _async_dmx_off(self) -> None:
+        """Switch sACN off for a stream, keeping the settings before."""
+        settings = self.coordinator.app_settings
+        if settings is None:
+            return
+        current = await settings._async_read_dmx() or {}  # noqa: SLF001
+        if current.get("enabled"):
+            await self.coordinator.dmx_takeover.async_apply(
+                settings, {**current, "enabled": False}
+            )
+
+    async def _async_release_dmx(self) -> None:
+        """The effects ended: sACN as it was before them."""
+        settings = self.coordinator.app_settings
+        if settings is None or not self.coordinator.dmx_takeover.active:
+            return
+        try:
+            await self.coordinator.dmx_takeover.async_restore(settings)
+        except (HomeAssistantError, LaMetricApiError) as error:
+            LOGGER.warning("sACN settings not restored yet: %s", error)
 
     async def _async_sacn_send(self, matrix: Any, rgb: bytes) -> None:
         try:
             universes = frame_universes(matrix, rgb)
         except ValueError as error:
             raise ServiceValidationError(str(error)) from error
-        if self._stream_session_id is not None or self._renderer is not None:
-            await self._async_stop_stream()  # the SKY shows one input at a time
         await self._async_stop_sacn_renderer()
         sender = self.coordinator.sacn_sender
         if not isinstance(sender, SacnSender) or (
@@ -1309,19 +1437,21 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         )
         await self._async_sacn_send(matrix, frame)
 
-    async def _async_stop_sacn(self) -> None:
-        """Stop sending by sACN (the SKY then shows nothing until new data)."""
+    async def _async_halt_sacn(self) -> None:
+        """Stop sending by sACN (another effect or input follows)."""
         await self._async_stop_sacn_renderer()
         if isinstance(sender := self.coordinator.sacn_sender, SacnSender):
             await sender.async_stop()
 
+    async def _async_stop_sacn(self) -> None:
+        """Action stop_sacn: stop sending; sACN settings as before the effects."""
+        await self._async_halt_sacn()
+        await self._async_release_dmx()
+
     async def _async_sacn_grid(self, matrix: SacnMatrix) -> Grid:
         """The panels in matrix coordinates (triangle or pixel grid)."""
         layout = await self.coordinator.async_get_sky_layout()
-        raw = await self.coordinator.private_device.get_layout()
-        key = "triangulated" if matrix.triangle else "pixelated"
-        areas = ((raw.get("areas") or {}).get("freeform") or {}).get(key) or [{}]
-        area = areas[0] if isinstance(areas[0], dict) else {}
+        area = await self._async_raw_area(matrix.triangle)
         return matrix_grid(
             layout.triangle if matrix.triangle else layout.pixel,
             (int(area.get("x") or 0), int(area.get("y") or 0)),
@@ -1339,8 +1469,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         )
 
     async def _async_start_sacn_effect(self, **options: Any) -> None:
-        """Play a stream effect on the sACN matrix (every LED cell its pixels)."""
-        matrix = await self._async_sacn_matrix()
+        """Play an effect on the sACN matrix (every LED cell its own pixels)."""
         options = dict(options)
         clock = options.pop(CONF_STREAM_CLOCK, False)
         clock_color = options.pop(CONF_STREAM_CLOCK_COLOR, None)
@@ -1351,9 +1480,12 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         motion_spec = options.pop(CONF_STREAM_MOTION, None)
         fading_spec = options.pop(CONF_STREAM_FADING_PIXELS, None)
         effect_name = options.pop(CONF_STREAM_EFFECT)
-        width, height = matrix.width, matrix.height
+        shown_options = dict(options)
         await self._async_resolve_icon(options)
         await self._async_resolve_gif(options)
+        await self._async_halt_sacn()
+        matrix = await self._async_sacn_matrix()
+        width, height = matrix.width, matrix.height
         grid = await self._async_sacn_grid(matrix)
         try:
             effect = EFFECTS[effect_name](width, height, options)
@@ -1371,10 +1503,6 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         clock_map = await self.hass.async_add_executor_job(
             pixel_cell_map, layout, grid, width, height
         )
-        # the SKY shows one input at a time
-        if self._stream_session_id is not None or self._renderer is not None:
-            await self._async_stop_stream()
-        await self._async_stop_sacn()
         try:
             address = await async_resolve(self.coordinator.device.host)
         except OSError as error:
@@ -1403,19 +1531,54 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         except ValueError as error:
             self._sacn_renderer = None
             raise ServiceValidationError(str(error)) from error
+        self.coordinator.effect_output = OUTPUT_SACN
+        self.coordinator.stream_source = SOURCE_SCRIPT
+        self.coordinator.stream_template = None
+        self.coordinator.stream_controls = _effect_controls(
+            effect_name,
+            shown_options.get(CONF_STREAM_COLORS),
+            effect,
+            shown_options,
+            clock=clock,
+            clock_color=clock_color,
+            motion=motion,
+            fading_pixels=fading_pixels,
+            motion_spec=motion_spec,
+            fading_spec=fading_spec,
+        )
+        self.coordinator.async_update_listeners()
         self.async_write_ha_state()
 
     @callback
     def _sacn_renderer_stopped(self) -> None:
-        """Forget an sACN renderer that ended on its own."""
+        """An sACN effect ended on its own: forget it, sACN as before."""
         self._sacn_renderer = None
+        self._forget_sacn_effect()
         self.async_write_ha_state()
+        self.hass.async_create_task(self._async_release_dmx())
+
+    def _forget_sacn_effect(self) -> None:
+        if self.coordinator.effect_output == OUTPUT_SACN:
+            self.coordinator.effect_output = None
+            self.coordinator.stream_template = None
+            self.coordinator.stream_source = None
+            self.coordinator.stream_controls = {}
+            self.coordinator.async_update_listeners()
 
     async def _async_stop_sacn_renderer(self) -> None:
         """Stop the effect running on the sACN matrix, if any."""
         renderer, self._sacn_renderer = self._sacn_renderer, None
         if renderer is not None:
             await renderer.async_stop()
+        self._forget_sacn_effect()
+
+    @property
+    def active_renderer(self) -> SkyRenderer | None:
+        """The renderer of the running effect (stream or sACN)."""
+        for renderer in (self._renderer, self._sacn_renderer):
+            if renderer is not None and renderer.running:
+                return renderer
+        return None
 
     async def _async_apply_stream_overlays(
         self,

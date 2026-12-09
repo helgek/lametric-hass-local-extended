@@ -85,7 +85,7 @@ async def async_setup_entry(
         {f"{serial_number}-{description.key}" for description in TEXTS},
     )
 
-    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Effects" device
         async_add_entities(
             [StreamText(hass, coordinator), StreamPictureText(hass, coordinator)]
         )

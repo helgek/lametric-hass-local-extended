@@ -89,6 +89,9 @@ CONF_STREAM_MOTION: Final = "motion"
 CONF_STREAM_FADING_PIXELS: Final = "fading_pixels"
 STREAM_MASK_NONE: Final = "-1"
 STREAM_STATUS_RECEIVING: Final = "receiving"
+# During a stream the SKY is read only this often (device state and stream
+# status), to notice a stream ended elsewhere
+STREAMING_POLL_INTERVAL: Final = timedelta(seconds=120)
 
 
 # Screensaver service fields.
@@ -110,7 +113,35 @@ SERVICE_SHOW_CHART: Final = "show_chart"
 SERVICE_SHOW_MESSAGE: Final = "show_message"
 SERVICE_START_STREAM: Final = "start_stream"
 SERVICE_STOP_STREAM: Final = "stop_stream"
-SERVICE_UPDATE_STREAM_RENDERER: Final = "update_stream_renderer"
+
+# Where an effect is shown: by stream (LMSP) or by sACN; "auto" decides by
+# the effect: sharp pixels and panel edges by sACN (every LED cell its own
+# pixels), soft or heavy effects by stream (fewer pixels to compute)
+OUTPUT_AUTO: Final = "auto"
+OUTPUT_STREAM: Final = "stream"
+OUTPUT_SACN: Final = "sacn"
+OUTPUTS: Final = (OUTPUT_AUTO, OUTPUT_STREAM, OUTPUT_SACN)
+SACN_EFFECTS: Final = frozenset(
+    {
+        "gif",
+        "zones",
+        "text",
+        "level",
+        "panel_chase",
+        "fireworks",
+        "rain",
+        "matrix",
+        "shooting_stars",
+        "confetti",
+        "fireflies",
+        "string_lights",
+        "snow",
+        "bubbles",
+        "warp",
+        "fire",
+        "candle",
+    }
+)
 SERVICE_UPDATE_WIDGET_SETTINGS: Final = "update_widget_settings"
 
 # URL shown to the user during manual setup so they can look up their API key.

@@ -314,6 +314,9 @@
             },
             "stream_fit": {
                 "name": "Picture fit"
+            },
+            "stream_output": {
+                "name": "Output"
             }
         },
         "sensor": {
@@ -480,15 +483,11 @@
             "name": "Show message"
         },
         "start_stream": {
-            "description": "Start a pixel-streaming session on a LaMetric SKY device.",
+            "description": "Start a raw pixel stream; frames come with send_stream_data. Effects: start_effect.",
             "fields": {
                 "config": {
                     "description": "Canvas and render settings for the pixel stream.",
                     "name": "Stream configuration"
-                },
-                "renderer": {
-                    "name": "Renderer",
-                    "description": "Render frames in the background at up to 30 FPS. Requires effect (gradient) plus the effect options and the options of update_stream_renderer. Change them later with update_stream_renderer; stop_stream also stops the renderer."
                 }
             },
             "name": "Start stream"
@@ -541,48 +540,6 @@
                 }
             },
             "name": "Update widget settings"
-        },
-        "update_stream_renderer": {
-            "name": "Update stream renderer",
-            "description": "Change options of the running background renderer. Omitted options stay unchanged.",
-            "fields": {
-                "colors": {
-                    "name": "Colors",
-                    "description": "At least two RGB color triplets to blend."
-                },
-                "gradient_angle": {
-                    "name": "Gradient angle",
-                    "description": "Gradient direction in degrees."
-                },
-                "transition": {
-                    "name": "Transition",
-                    "description": "Seconds to blend to new colors."
-                },
-                "fps": {
-                    "name": "Frame rate",
-                    "description": "Frames per second, 1-30."
-                },
-                "clock": {
-                    "name": "Clock",
-                    "description": "Draw a clock over the frame."
-                },
-                "clock_color": {
-                    "name": "Clock color",
-                    "description": "Clock color; defaults to white."
-                },
-                "mask": {
-                    "name": "Mask",
-                    "description": "Mask ID, or -1 for none; triangle mode only."
-                },
-                "lift_brightness": {
-                    "name": "Lift brightness",
-                    "description": "Show dimmed colors brighter, because the pixels of the SKY look darker than a lamp at the same level."
-                },
-                "dynamics": {
-                    "name": "Dynamics",
-                    "description": "Play a dynamic scene: the colors start at their position in the palette and walk through it at the given speed (0-1). Colors set while it runs become the new starting colors. Use null to stop."
-                }
-            }
         },
         "activate_action": {
             "description": "Trigger an action on a LaMetric widget.",
@@ -708,44 +665,6 @@
                 }
             }
         },
-        "start_stream_template": {
-            "name": "Start stream template",
-            "description": "Starts a ready-made stream template of the SKY Stream device (Off stops the stream). Any renderer option given here overrides the template's (e.g. the colours of the album cover).",
-            "fields": {
-                "template": {
-                    "name": "Template",
-                    "description": "Name of the template, as in the SKY Stream device's Template select."
-                },
-                "source": {
-                    "name": "Source",
-                    "description": "What starts the stream (music, night, notification, …); shown by the SKY Stream device's Source sensor. Default: script."
-                },
-                "colors": {
-                    "name": "Colours",
-                    "description": "RGB colours, e.g. [[255,0,0],[0,0,255]]; for Zones one per panel, left to right."
-                },
-                "text": {
-                    "name": "Text",
-                    "description": "Text of the Text template."
-                },
-                "icon": {
-                    "name": "Icon",
-                    "description": "Icon id of the icon library, shown before the text."
-                },
-                "level": {
-                    "name": "Level",
-                    "description": "0–1 for the Level template (e.g. the volume)."
-                },
-                "clock": {
-                    "name": "Clock",
-                    "description": "Show the clock."
-                },
-                "mask": {
-                    "name": "Mask",
-                    "description": "Streaming mask id from get_sky_masks; none for none."
-                }
-            }
-        },
         "send_sacn_frame": {
             "description": "Send one RGB frame to the SKY by sACN (sACN on, mode Matrix). The frame is the matrix (e.g. 110 x 74), row by row; it is kept alive until the next frame or stop_sacn.",
             "fields": {
@@ -778,68 +697,6 @@
             "description": "Stop sending by sACN; the SKY shows nothing until new data or until sACN is switched off.",
             "name": "Stop sACN"
         },
-        "start_sacn_effect": {
-            "description": "Play a stream effect (e.g. gif, fire, zones) on the sACN matrix: every LED cell gets its own pixels. sACN in mode Matrix is switched on if needed. Takes the options of a stream renderer; update_stream_renderer changes them, stop_sacn stops it.",
-            "fields": {
-                "effect": {
-                    "description": "The effect to play.",
-                    "name": "Effect"
-                },
-                "gif": {
-                    "description": "gif effect: LaMetric icon id, http(s) URL, /local/... or a file under /config.",
-                    "name": "Picture"
-                },
-                "fit": {
-                    "description": "gif effect: sprite, fill, tile or panels.",
-                    "name": "Fit"
-                },
-                "frame_width": {
-                    "description": "gif effect with a sprite sheet (frames side by side, e.g. from OpenGameArt): width of one frame in pixels.",
-                    "name": "Frame width"
-                },
-                "frame_height": {
-                    "description": "Sprite sheet: height of one frame in pixels.",
-                    "name": "Frame height"
-                },
-                "frame_seconds": {
-                    "description": "Sprite sheet: seconds per frame.",
-                    "name": "Frame duration"
-                },
-                "colors": {
-                    "description": "RGB color triplets of the effect.",
-                    "name": "Colors"
-                },
-                "speed": {
-                    "description": "Speed of the effect.",
-                    "name": "Speed"
-                },
-                "fps": {
-                    "description": "Frames per second, 1-30.",
-                    "name": "Frame rate"
-                },
-                "clock": {
-                    "description": "Draw the clock over the effect, where the stream shows it.",
-                    "name": "Clock"
-                },
-                "clock_color": {
-                    "description": "Clock color; defaults to the brightness of the effect.",
-                    "name": "Clock color"
-                },
-                "mask": {
-                    "description": "Mask ID, or -1 for none.",
-                    "name": "Mask"
-                },
-                "motion": {
-                    "description": "Background motion, e.g. waves.",
-                    "name": "Motion"
-                },
-                "fading_pixels": {
-                    "description": "Sparkle overlay.",
-                    "name": "Fading pixels"
-                }
-            },
-            "name": "Start sACN effect"
-        },
         "find_divoom_art": {
             "name": "Find Divoom art",
             "description": "Search the Divoom online gallery (pixel art of the Divoom app; no account needed) for 16x16 and 32x32 artworks. Each result has a gif value (divoom:<FileId>) for the gif effect; divoom:search:<word> or divoom:category:<name> as gif picks one at random. About 30 requests a minute are allowed.",
@@ -869,6 +726,178 @@
                     "description": "How many to return (1-100)."
                 }
             }
+        },
+        "start_effect": {
+            "name": "Start effect",
+            "description": "Start a template or an effect on the SKY, by stream or by sACN (Output). For sACN the integration sets up the matrix itself and gives the sACN settings back (on/off, mode, mappings) when the effects end.",
+            "fields": {
+                "template": {
+                    "name": "Template",
+                    "description": "A template of the SKY Effects device (with its saved changes); instead of effect."
+                },
+                "effect": {
+                    "name": "Effect",
+                    "description": "An effect with its own options; instead of a template."
+                },
+                "output": {
+                    "name": "Output",
+                    "description": "auto: sACN for sharp pixels and panel edges (pixel art, zones, fire, ...), stream for soft or heavy effects (gradients, aurora, lava, plasma). Default: the Output of the SKY Effects device."
+                },
+                "gif": {
+                    "description": "gif effect: LaMetric icon id, http(s) URL, /local/... or a file under /config.",
+                    "name": "Picture"
+                },
+                "fit": {
+                    "description": "gif effect: sprite, fill, tile or panels.",
+                    "name": "Fit"
+                },
+                "frame_width": {
+                    "description": "gif effect with a sprite sheet (frames side by side, e.g. from OpenGameArt): width of one frame in pixels.",
+                    "name": "Frame width"
+                },
+                "frame_height": {
+                    "description": "Sprite sheet: height of one frame in pixels.",
+                    "name": "Frame height"
+                },
+                "frame_seconds": {
+                    "description": "Sprite sheet: seconds per frame.",
+                    "name": "Frame duration"
+                },
+                "speed": {
+                    "description": "Speed of the effect.",
+                    "name": "Speed"
+                },
+                "colors": {
+                    "name": "Colors",
+                    "description": "At least two RGB color triplets to blend."
+                },
+                "gradient_angle": {
+                    "name": "Gradient angle",
+                    "description": "Gradient direction in degrees."
+                },
+                "transition": {
+                    "name": "Transition",
+                    "description": "Seconds to blend to new colors."
+                },
+                "fps": {
+                    "name": "Frame rate",
+                    "description": "Frames per second, 1-30."
+                },
+                "clock": {
+                    "name": "Clock",
+                    "description": "Draw a clock over the frame."
+                },
+                "clock_color": {
+                    "name": "Clock color",
+                    "description": "Clock color; defaults to white."
+                },
+                "mask": {
+                    "name": "Mask",
+                    "description": "Mask ID, or -1 for none; triangle mode only."
+                },
+                "lift_brightness": {
+                    "name": "Lift brightness",
+                    "description": "Show dimmed colors brighter, because the pixels of the SKY look darker than a lamp at the same level."
+                },
+                "dynamics": {
+                    "name": "Dynamics",
+                    "description": "Play a dynamic scene: the colors start at their position in the palette and walk through it at the given speed (0-1). Colors set while it runs become the new starting colors. Use null to stop."
+                },
+                "source": {
+                    "name": "Source",
+                    "description": "What started the effect (shown by the SKY Effects device)."
+                },
+                "stream_config": {
+                    "name": "Stream canvas",
+                    "description": "Stream only: canvas settings (fill_type, render_mode, post_process); default triangle, scale."
+                },
+                "motion": {
+                    "description": "Background motion, e.g. waves.",
+                    "name": "Motion"
+                },
+                "fading_pixels": {
+                    "description": "Sparkle overlay.",
+                    "name": "Fading pixels"
+                }
+            }
+        },
+        "update_effect": {
+            "name": "Update effect",
+            "description": "Change the running effect (stream or sACN); options left out stay as they are.",
+            "fields": {
+                "gif": {
+                    "description": "gif effect: LaMetric icon id, http(s) URL, /local/... or a file under /config.",
+                    "name": "Picture"
+                },
+                "fit": {
+                    "description": "gif effect: sprite, fill, tile or panels.",
+                    "name": "Fit"
+                },
+                "frame_width": {
+                    "description": "gif effect with a sprite sheet (frames side by side, e.g. from OpenGameArt): width of one frame in pixels.",
+                    "name": "Frame width"
+                },
+                "frame_height": {
+                    "description": "Sprite sheet: height of one frame in pixels.",
+                    "name": "Frame height"
+                },
+                "frame_seconds": {
+                    "description": "Sprite sheet: seconds per frame.",
+                    "name": "Frame duration"
+                },
+                "speed": {
+                    "description": "Speed of the effect.",
+                    "name": "Speed"
+                },
+                "colors": {
+                    "name": "Colors",
+                    "description": "At least two RGB color triplets to blend."
+                },
+                "gradient_angle": {
+                    "name": "Gradient angle",
+                    "description": "Gradient direction in degrees."
+                },
+                "transition": {
+                    "name": "Transition",
+                    "description": "Seconds to blend to new colors."
+                },
+                "fps": {
+                    "name": "Frame rate",
+                    "description": "Frames per second, 1-30."
+                },
+                "clock": {
+                    "name": "Clock",
+                    "description": "Draw a clock over the frame."
+                },
+                "clock_color": {
+                    "name": "Clock color",
+                    "description": "Clock color; defaults to white."
+                },
+                "mask": {
+                    "name": "Mask",
+                    "description": "Mask ID, or -1 for none; triangle mode only."
+                },
+                "lift_brightness": {
+                    "name": "Lift brightness",
+                    "description": "Show dimmed colors brighter, because the pixels of the SKY look darker than a lamp at the same level."
+                },
+                "dynamics": {
+                    "name": "Dynamics",
+                    "description": "Play a dynamic scene: the colors start at their position in the palette and walk through it at the given speed (0-1). Colors set while it runs become the new starting colors. Use null to stop."
+                },
+                "motion": {
+                    "description": "Background motion, e.g. waves.",
+                    "name": "Motion"
+                },
+                "fading_pixels": {
+                    "description": "Sparkle overlay.",
+                    "name": "Fading pixels"
+                }
+            }
+        },
+        "stop_effect": {
+            "name": "Stop effect",
+            "description": "Stop the running effect (stream or sACN); sACN settings as before the effects."
         }
     },
     "selector": {

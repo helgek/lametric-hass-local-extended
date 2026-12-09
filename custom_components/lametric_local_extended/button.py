@@ -83,7 +83,7 @@ async def async_setup_entry(
     async_add_entities(
         LaMetricButtonEntity(coordinator, description) for description in BUTTONS
     )
-    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Effects" device
         async_add_entities(stream_buttons(hass, coordinator))
 
     if not effect_settings_enabled(config_entry):

@@ -1,9 +1,9 @@
-"""The "SKY Stream" device: stream templates and live controls of the renderer.
+"""The "SKY Effects" device: templates, output and live controls of effects.
 
 A device below the SKY, like the apps / effects: choose a template (or
-"Off"), change the clock, waves, sparkle, angle and wave duration of the
-running stream live, see what started the stream. The streaming mask and the
-stream preview live here as well.
+"Off") and where effects are shown (Auto, Stream, sACN), change the clock,
+waves, sparkle, angle and wave duration of the running effect live, see what
+started it. The streaming mask and the previews live here as well.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ CLOCK_COLORS: Final[dict[str, tuple[int, int, int] | None]] = {
 def stream_device_info(
     hass: HomeAssistant, coordinator: LaMetricCoordinator
 ) -> DeviceInfo:
-    """The "SKY Stream" device, connected via the SKY (created first if needed)."""
+    """The "SKY Effects" device, connected via the SKY (created first if needed)."""
     serial = coordinator.data.serial_number
     entry_id = coordinator.config_entry.entry_id if coordinator.config_entry else None
     parent_id = None
@@ -86,9 +86,9 @@ def stream_device_info(
             area_name = area.name
     info = DeviceInfo(
         identifiers={(DOMAIN, f"{serial}-{STREAM_DEVICE_SUFFIX}")},
-        name=f"{coordinator.data.name} Stream",
+        name=f"{coordinator.data.name} Effects",
         manufacturer="LaMetric Inc.",
-        model="SKY stream",
+        model="SKY effects",
     )
     if parent_id is not None:
         info.via_device_id = parent_id
@@ -114,7 +114,7 @@ def stream_settings(coordinator: LaMetricCoordinator) -> dict[str, Any]:
 
 
 class StreamEntity(LaMetricEntity):
-    """An entity of the "SKY Stream" device."""
+    """An entity of the "SKY Effects" device."""
 
     _key: str = ""
 
@@ -133,14 +133,13 @@ class StreamEntity(LaMetricEntity):
         return light
 
     @property
+    def _renderer(self) -> Any:
+        """The renderer of the running effect (stream or sACN), or None."""
+        return getattr(self.coordinator.stream_light, "active_renderer", None)
+
+    @property
     def _running(self) -> bool:
-        light = self.coordinator.stream_light
-        renderer = getattr(light, "_renderer", None)
-        return bool(
-            self.coordinator.streaming
-            and renderer is not None
-            and getattr(renderer, "running", False)
-        )
+        return self.coordinator.effect_active and self._renderer is not None
 
     @property
     def _controls(self) -> dict[str, Any]:
@@ -157,7 +156,7 @@ class _LiveControl(StreamEntity):
 
     async def _update(self, **options: Any) -> None:
         """Change the running stream and keep the change for its template."""
-        await self._light._async_update_stream_renderer(**options)  # noqa: SLF001
+        await self._light._async_update_effect(**options)  # noqa: SLF001
         template = self.coordinator.stream_template
         if template in TEMPLATES:
             custom = self.coordinator.stream_custom.setdefault(template, {})
@@ -167,11 +166,11 @@ class _LiveControl(StreamEntity):
 
     def _effect_value(self, option: str) -> Any:
         """The running effect's current value of an option (None if unknown)."""
-        renderer = getattr(self.coordinator.stream_light, "_renderer", None)
+        renderer = self._renderer
         return getattr(getattr(renderer, "effect", None), option, None)
 
     def _effect_takes(self, option: str) -> bool:
-        renderer = getattr(self.coordinator.stream_light, "_renderer", None)
+        renderer = self._renderer
         effect = getattr(renderer, "effect", None)
         return option in getattr(effect, "OPTIONS", ())
 
@@ -190,13 +189,49 @@ class StreamTemplateSelect(StreamEntity, SelectEntity):
     @property
     def current_option(self) -> str | None:
         """The template running, "Off" without a stream, None for other streams."""
-        if not self.coordinator.streaming:
+        if not self.coordinator.effect_active:
             return TEMPLATE_OFF
         return self.coordinator.stream_template
 
     async def async_select_option(self, option: str) -> None:
         """Start the template (or stop the stream)."""
         await self._light.async_start_template(option)
+
+
+OUTPUT_OPTIONS: Final = {"Auto": "auto", "Stream": "stream", "sACN": "sacn"}
+
+
+class StreamOutputSelect(StreamEntity, SelectEntity):
+    """Where effects are shown: Auto (by the effect), Stream or sACN.
+
+    A running template starts again with the new output.
+    """
+
+    _key = "output"
+    _attr_icon = "mdi:video-input-component"
+    _attr_options = list(OUTPUT_OPTIONS)
+
+    @property
+    def current_option(self) -> str:
+        """The output chosen."""
+        value = stream_settings(self.coordinator).get("output", "auto")
+        return next((k for k, v in OUTPUT_OPTIONS.items() if v == value), "Auto")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Where the running effect is shown now."""
+        return {"active_output": self.coordinator.effect_output}
+
+    async def async_select_option(self, option: str) -> None:
+        """Keep the output; start a running template again with it."""
+        stream_settings(self.coordinator)["output"] = OUTPUT_OPTIONS[option]
+        self.coordinator.save_stream_custom()
+        template = self.coordinator.stream_template
+        if self.coordinator.effect_active and template in TEMPLATES:
+            await self._light.async_start_template(
+                template, self.coordinator.stream_source or "template"
+            )
+        self.coordinator.async_update_listeners()
 
 
 class StreamClockColorSelect(_LiveControl, SelectEntity):
@@ -220,7 +255,7 @@ class StreamClockColorSelect(_LiveControl, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Show the clock in that colour."""
         color = CLOCK_COLORS[option]
-        renderer = self._light._renderer  # noqa: SLF001
+        renderer = self._renderer
         if color is None:
             if renderer is not None:
                 renderer.reset_clock_color()
@@ -379,7 +414,7 @@ class StreamSourceSensor(StreamEntity, SensorEntity):
     @property
     def native_value(self) -> str:
         """The source, "off" without a stream."""
-        if not self.coordinator.streaming:
+        if not self.coordinator.effect_active:
             return "off"
         return self.coordinator.stream_source or "other"
 
@@ -395,7 +430,7 @@ class StreamSourceSensor(StreamEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Always: it also tells that nothing streams."""
-        return self.coordinator.last_update_success or self.coordinator.streaming
+        return self.coordinator.last_update_success or self.coordinator.effect_active
 
 
 def stream_selects(
@@ -404,6 +439,7 @@ def stream_selects(
     """Selects of the stream device."""
     return [
         StreamTemplateSelect(hass, coordinator),
+        StreamOutputSelect(hass, coordinator),
         StreamClockColorSelect(hass, coordinator),
         StreamMusicPlayerSelect(hass, coordinator),
         StreamLevelModeSelect(hass, coordinator),
@@ -461,8 +497,8 @@ class StreamActiveSensor(StreamEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        """Whether a stream runs."""
-        return bool(self.coordinator.streaming)
+        """Whether an effect runs (stream or sACN)."""
+        return bool(self.coordinator.effect_active)
 
 
 class StreamStartButton(StreamEntity, ButtonEntity):
@@ -524,8 +560,8 @@ class StreamLight(StreamEntity, LightEntity):
 
     @property
     def is_on(self) -> bool:
-        """A stream runs."""
-        return bool(self.coordinator.streaming)
+        """An effect runs (stream or sACN)."""
+        return bool(self.coordinator.effect_active)
 
     @property
     def effect(self) -> str | None:
@@ -1012,7 +1048,7 @@ class StreamPatternSelect(_OptionSelect):
     @property
     def options(self) -> list[str]:
         """The patterns of the running animation."""
-        renderer = getattr(self.coordinator.stream_light, "_renderer", None)
+        renderer = self._renderer
         effect = getattr(renderer, "effect", None)
         name = next(
             (k for k, v in ANIMATIONS.items() if v is type(effect)), "panel_chase"

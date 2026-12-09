@@ -19,7 +19,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the "Active" sensor of each selected effect (and of the stream)."""
     coordinator = config_entry.runtime_data
-    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Stream" device
+    if coordinator.data.model == DeviceModels.SKY:  # the "SKY Effects" device
         async_add_entities([StreamActiveSensor(hass, coordinator)])
     if not effect_settings_enabled(config_entry):
         return

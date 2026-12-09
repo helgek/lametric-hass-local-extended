@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.0b36 (unreleased)
+
+Breaking: effects have new actions (old ones removed).
+
+- **SKY Effects**: the "SKY Stream" device is now "SKY Effects" and plays
+  effects by stream or by sACN. New select **Output** (Auto / Stream /
+  sACN): Auto shows sharp pixels and panel edges by sACN (pixel art, zones,
+  text, panel chase, fireworks, rain, snow, fire, candles, ...) and soft or
+  heavy effects by stream (gradients, aurora, lava, plasma, water, storm,
+  heartbeat). Changing it starts a running template again.
+- New actions `start_effect` (a template or an effect; `output`
+  auto/stream/sacn; `stream_config` for the stream canvas),
+  `update_effect` and `stop_effect`. Removed: `start_stream_template`,
+  `start_sacn_effect`, `update_stream_renderer` and the `renderer` of
+  `start_stream` (it now only starts a raw stream for `send_stream_data`).
+- sACN is set up by the effects themselves: for an sACN effect the matrix of
+  the current layout (mode Matrix, triangle grid, pixel groups from the
+  first universe/address), for a stream sACN off. The whole sACN
+  configuration from before (on/off, mode Matrix / Panel Lamp / Shape Lamp,
+  every mapping, the SKY's sACN effect) is kept - also across a restart -
+  and written back when the effects end (`stop_effect`, `stop_sacn`,
+  `stop_stream`, template "Off", an effect ending on its own). Changed
+  meanwhile by hand, it stays as it is.
+- From the original integration (ElectroAttacks/lametric-hass-local):
+  a rejected private API key (401/403) is retried once with the other
+  credentials (web portal login <-> device API key); the login challenge
+  can be read during a stream; during a stream the SKY is read every two
+  minutes (device state, stream status) so a stream ended elsewhere is
+  cleaned up (after two reads without it).
+
 ## 1.0.0b35 (unreleased)
 
 - Divoom: a random pick (`divoom:search:...`, `divoom:category:...`) skips

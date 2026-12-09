@@ -305,6 +305,9 @@
             },
             "stream_fit": {
                 "name": "Bild-Anpassung"
+            },
+            "stream_output": {
+                "name": "Ausgabe"
             }
         },
         "sensor": {
@@ -462,15 +465,11 @@
             "name": "Nachricht anzeigen"
         },
         "start_stream": {
-            "description": "Startet eine Pixel-Streaming-Sitzung auf einem LaMetric SKY-Gerät.",
+            "description": "Einen rohen Pixel-Stream starten; die Bilder kommen mit send_stream_data. Effekte: start_effect.",
             "fields": {
                 "config": {
                     "description": "Canvas- und Rendereinstellungen für den Pixel-Stream.",
                     "name": "Stream-Konfiguration"
-                },
-                "renderer": {
-                    "name": "Renderer",
-                    "description": "Rendert Bilder im Hintergrund mit bis zu 30 FPS. Erfordert effect (gradient) sowie die Effektoptionen und die Optionen von update_stream_renderer. Änderungen später mit update_stream_renderer; stop_stream beendet auch den Renderer."
                 }
             },
             "name": "Stream starten"
@@ -523,48 +522,6 @@
                 }
             },
             "name": "Widget-Einstellungen aktualisieren"
-        },
-        "update_stream_renderer": {
-            "name": "Stream-Renderer aktualisieren",
-            "description": "Ändert Optionen des laufenden Hintergrund-Renderers. Nicht angegebene Optionen bleiben unverändert.",
-            "fields": {
-                "colors": {
-                    "name": "Farben",
-                    "description": "Mindestens zwei RGB-Farbtripel, zwischen denen überblendet wird."
-                },
-                "gradient_angle": {
-                    "name": "Verlaufswinkel",
-                    "description": "Richtung des Farbverlaufs in Grad."
-                },
-                "transition": {
-                    "name": "Übergang",
-                    "description": "Sekunden, um zu neuen Farben überzublenden."
-                },
-                "fps": {
-                    "name": "Bildrate",
-                    "description": "Bilder pro Sekunde, 1-30."
-                },
-                "clock": {
-                    "name": "Uhr",
-                    "description": "Eine Uhr über dem Bild anzeigen."
-                },
-                "clock_color": {
-                    "name": "Uhrfarbe",
-                    "description": "Farbe der Uhr; standardmäßig weiß."
-                },
-                "mask": {
-                    "name": "Maske",
-                    "description": "Masken-ID oder -1 für keine; nur im Dreieckmodus."
-                },
-                "lift_brightness": {
-                    "name": "Helligkeit anheben",
-                    "description": "Gedimmte Farben heller darstellen, weil die Pixel des SKY dunkler wirken als eine Lampe bei gleicher Stufe."
-                },
-                "dynamics": {
-                    "name": "Dynamik",
-                    "description": "Eine dynamische Szene abspielen: Die Farben starten an ihrer Position in der Palette und laufen mit der angegebenen Geschwindigkeit (0-1) hindurch. Währenddessen gesetzte Farben werden zu den neuen Startfarben. Mit null beenden."
-                }
-            }
         },
         "activate_action": {
             "description": "Löst eine Aktion an einem LaMetric-Widget aus.",
@@ -690,44 +647,6 @@
                 }
             }
         },
-        "start_stream_template": {
-            "name": "Stream-Vorlage starten",
-            "description": "Startet eine fertige Stream-Vorlage des Geräts SKY Stream (Off beendet den Stream). Hier angegebene Renderer-Optionen ersetzen die der Vorlage (z. B. die Farben des Albumcovers).",
-            "fields": {
-                "template": {
-                    "name": "Vorlage",
-                    "description": "Name der Vorlage, wie in der Auswahl Vorlage des Geräts SKY Stream."
-                },
-                "source": {
-                    "name": "Quelle",
-                    "description": "Was den Stream startet (Musik, Nacht, Hinweis, …); zeigt der Sensor Quelle des Geräts SKY Stream. Standard: script."
-                },
-                "colors": {
-                    "name": "Farben",
-                    "description": "RGB-Farben, z. B. [[255,0,0],[0,0,255]]; bei Zones eine je Panel, von links nach rechts."
-                },
-                "text": {
-                    "name": "Text",
-                    "description": "Text der Vorlage Text."
-                },
-                "icon": {
-                    "name": "Symbol",
-                    "description": "Icon-ID aus der Icon-Bibliothek, vor dem Text."
-                },
-                "level": {
-                    "name": "Pegel",
-                    "description": "0–1 für die Vorlage Level (z. B. die Lautstärke)."
-                },
-                "clock": {
-                    "name": "Uhr",
-                    "description": "Uhr anzeigen."
-                },
-                "mask": {
-                    "name": "Maske",
-                    "description": "Masken-ID aus get_sky_masks; none für keine."
-                }
-            }
-        },
         "send_sacn_frame": {
             "description": "Ein RGB-Bild per sACN an den SKY senden (sACN an, Modus Matrix). Das Bild ist die Matrix (z. B. 110 x 74), Zeile für Zeile; es wird bis zum nächsten Bild oder stop_sacn wiederholt.",
             "fields": {
@@ -760,68 +679,6 @@
             "description": "Senden per sACN beenden; der SKY zeigt nichts, bis neue Daten kommen oder sACN ausgeschaltet wird.",
             "name": "sACN stoppen"
         },
-        "start_sacn_effect": {
-            "description": "Einen Stream-Effekt (z. B. gif, fire, zones) auf der sACN-Matrix abspielen: jede LED-Zelle bekommt eigene Pixel. sACN im Modus Matrix wird bei Bedarf eingeschaltet. Nimmt die Optionen des Stream-Renderers; update_stream_renderer ändert sie, stop_sacn beendet ihn.",
-            "fields": {
-                "effect": {
-                    "description": "Der Effekt, der abgespielt wird.",
-                    "name": "Effekt"
-                },
-                "gif": {
-                    "description": "Effekt gif: LaMetric-Icon-ID, http(s)-URL, /local/... oder eine Datei unter /config.",
-                    "name": "Bild"
-                },
-                "fit": {
-                    "description": "Effekt gif: sprite, fill, tile oder panels.",
-                    "name": "Einpassen"
-                },
-                "frame_width": {
-                    "description": "Effekt gif mit Sprite-Sheet (Einzelbilder nebeneinander, z. B. von OpenGameArt): Breite eines Einzelbilds in Pixeln.",
-                    "name": "Bildbreite"
-                },
-                "frame_height": {
-                    "description": "Sprite-Sheet: Höhe eines Einzelbilds in Pixeln.",
-                    "name": "Bildhöhe"
-                },
-                "frame_seconds": {
-                    "description": "Sprite-Sheet: Sekunden pro Einzelbild.",
-                    "name": "Bilddauer"
-                },
-                "colors": {
-                    "description": "RGB-Farbtripel des Effekts.",
-                    "name": "Farben"
-                },
-                "speed": {
-                    "description": "Geschwindigkeit des Effekts.",
-                    "name": "Geschwindigkeit"
-                },
-                "fps": {
-                    "description": "Bilder pro Sekunde, 1-30.",
-                    "name": "Bildrate"
-                },
-                "clock": {
-                    "description": "Die Uhr über den Effekt zeichnen, an derselben Stelle wie im Stream.",
-                    "name": "Uhr"
-                },
-                "clock_color": {
-                    "description": "Farbe der Uhr; sonst passend zur Helligkeit des Effekts.",
-                    "name": "Uhrfarbe"
-                },
-                "mask": {
-                    "description": "Masken-ID oder -1 für keine.",
-                    "name": "Maske"
-                },
-                "motion": {
-                    "description": "Hintergrundbewegung, z. B. Wellen.",
-                    "name": "Bewegung"
-                },
-                "fading_pixels": {
-                    "description": "Funkel-Ebene.",
-                    "name": "Funkelnde Pixel"
-                }
-            },
-            "name": "sACN-Effekt starten"
-        },
         "find_divoom_art": {
             "name": "Divoom-Pixel-Art suchen",
             "description": "Die Divoom-Online-Galerie (Pixel Art der Divoom-App; ohne Konto) nach Bildern in 16x16 und 32x32 durchsuchen. Jedes Ergebnis hat einen gif-Wert (divoom:<FileId>) für den gif-Effekt; divoom:search:<Wort> oder divoom:category:<Name> als gif wählt zufällig eines. Erlaubt sind etwa 30 Anfragen pro Minute.",
@@ -851,6 +708,178 @@
                     "description": "Wie viele zurückgegeben werden (1-100)."
                 }
             }
+        },
+        "start_effect": {
+            "name": "Effekt starten",
+            "description": "Eine Vorlage oder einen Effekt auf der SKY starten, per Stream oder per sACN (Ausgabe). Für sACN richtet die Integration die Matrix selbst ein und stellt die sACN-Einstellungen (an/aus, Modus, Zuordnungen) wieder her, wenn die Effekte enden.",
+            "fields": {
+                "template": {
+                    "name": "Vorlage",
+                    "description": "Eine Vorlage des Geräts SKY Effects (mit ihren gespeicherten Änderungen); statt eines Effekts."
+                },
+                "effect": {
+                    "name": "Effekt",
+                    "description": "Ein Effekt mit eigenen Optionen; statt einer Vorlage."
+                },
+                "output": {
+                    "name": "Ausgabe",
+                    "description": "auto: sACN für scharfe Pixel und Panelkanten (Pixel Art, Zonen, Feuer, ...), Stream für weiche oder rechenintensive Effekte (Verläufe, Aurora, Lava, Plasma). Standard: die Ausgabe des Geräts SKY Effects."
+                },
+                "gif": {
+                    "description": "Effekt gif: LaMetric-Icon-ID, http(s)-URL, /local/... oder eine Datei unter /config.",
+                    "name": "Bild"
+                },
+                "fit": {
+                    "description": "Effekt gif: sprite, fill, tile oder panels.",
+                    "name": "Einpassen"
+                },
+                "frame_width": {
+                    "description": "Effekt gif mit Sprite-Sheet (Einzelbilder nebeneinander, z. B. von OpenGameArt): Breite eines Einzelbilds in Pixeln.",
+                    "name": "Bildbreite"
+                },
+                "frame_height": {
+                    "description": "Sprite-Sheet: Höhe eines Einzelbilds in Pixeln.",
+                    "name": "Bildhöhe"
+                },
+                "frame_seconds": {
+                    "description": "Sprite-Sheet: Sekunden pro Einzelbild.",
+                    "name": "Bilddauer"
+                },
+                "speed": {
+                    "description": "Geschwindigkeit des Effekts.",
+                    "name": "Geschwindigkeit"
+                },
+                "colors": {
+                    "name": "Farben",
+                    "description": "Mindestens zwei RGB-Farbtripel, zwischen denen überblendet wird."
+                },
+                "gradient_angle": {
+                    "name": "Verlaufswinkel",
+                    "description": "Richtung des Farbverlaufs in Grad."
+                },
+                "transition": {
+                    "name": "Übergang",
+                    "description": "Sekunden, um zu neuen Farben überzublenden."
+                },
+                "fps": {
+                    "name": "Bildrate",
+                    "description": "Bilder pro Sekunde, 1-30."
+                },
+                "clock": {
+                    "name": "Uhr",
+                    "description": "Eine Uhr über dem Bild anzeigen."
+                },
+                "clock_color": {
+                    "name": "Uhrfarbe",
+                    "description": "Farbe der Uhr; standardmäßig weiß."
+                },
+                "mask": {
+                    "name": "Maske",
+                    "description": "Masken-ID oder -1 für keine; nur im Dreieckmodus."
+                },
+                "lift_brightness": {
+                    "name": "Helligkeit anheben",
+                    "description": "Gedimmte Farben heller darstellen, weil die Pixel des SKY dunkler wirken als eine Lampe bei gleicher Stufe."
+                },
+                "dynamics": {
+                    "name": "Dynamik",
+                    "description": "Eine dynamische Szene abspielen: Die Farben starten an ihrer Position in der Palette und laufen mit der angegebenen Geschwindigkeit (0-1) hindurch. Währenddessen gesetzte Farben werden zu den neuen Startfarben. Mit null beenden."
+                },
+                "source": {
+                    "name": "Quelle",
+                    "description": "Was den Effekt gestartet hat (zeigt das Gerät SKY Effects)."
+                },
+                "stream_config": {
+                    "name": "Stream-Canvas",
+                    "description": "Nur Stream: Canvas-Einstellungen (fill_type, render_mode, post_process); sonst triangle, scale."
+                },
+                "motion": {
+                    "description": "Hintergrundbewegung, z. B. Wellen.",
+                    "name": "Bewegung"
+                },
+                "fading_pixels": {
+                    "description": "Funkel-Ebene.",
+                    "name": "Funkelnde Pixel"
+                }
+            }
+        },
+        "update_effect": {
+            "name": "Effekt ändern",
+            "description": "Den laufenden Effekt ändern (Stream oder sACN); weggelassene Optionen bleiben.",
+            "fields": {
+                "gif": {
+                    "description": "Effekt gif: LaMetric-Icon-ID, http(s)-URL, /local/... oder eine Datei unter /config.",
+                    "name": "Bild"
+                },
+                "fit": {
+                    "description": "Effekt gif: sprite, fill, tile oder panels.",
+                    "name": "Einpassen"
+                },
+                "frame_width": {
+                    "description": "Effekt gif mit Sprite-Sheet (Einzelbilder nebeneinander, z. B. von OpenGameArt): Breite eines Einzelbilds in Pixeln.",
+                    "name": "Bildbreite"
+                },
+                "frame_height": {
+                    "description": "Sprite-Sheet: Höhe eines Einzelbilds in Pixeln.",
+                    "name": "Bildhöhe"
+                },
+                "frame_seconds": {
+                    "description": "Sprite-Sheet: Sekunden pro Einzelbild.",
+                    "name": "Bilddauer"
+                },
+                "speed": {
+                    "description": "Geschwindigkeit des Effekts.",
+                    "name": "Geschwindigkeit"
+                },
+                "colors": {
+                    "name": "Farben",
+                    "description": "Mindestens zwei RGB-Farbtripel, zwischen denen überblendet wird."
+                },
+                "gradient_angle": {
+                    "name": "Verlaufswinkel",
+                    "description": "Richtung des Farbverlaufs in Grad."
+                },
+                "transition": {
+                    "name": "Übergang",
+                    "description": "Sekunden, um zu neuen Farben überzublenden."
+                },
+                "fps": {
+                    "name": "Bildrate",
+                    "description": "Bilder pro Sekunde, 1-30."
+                },
+                "clock": {
+                    "name": "Uhr",
+                    "description": "Eine Uhr über dem Bild anzeigen."
+                },
+                "clock_color": {
+                    "name": "Uhrfarbe",
+                    "description": "Farbe der Uhr; standardmäßig weiß."
+                },
+                "mask": {
+                    "name": "Maske",
+                    "description": "Masken-ID oder -1 für keine; nur im Dreieckmodus."
+                },
+                "lift_brightness": {
+                    "name": "Helligkeit anheben",
+                    "description": "Gedimmte Farben heller darstellen, weil die Pixel des SKY dunkler wirken als eine Lampe bei gleicher Stufe."
+                },
+                "dynamics": {
+                    "name": "Dynamik",
+                    "description": "Eine dynamische Szene abspielen: Die Farben starten an ihrer Position in der Palette und laufen mit der angegebenen Geschwindigkeit (0-1) hindurch. Währenddessen gesetzte Farben werden zu den neuen Startfarben. Mit null beenden."
+                },
+                "motion": {
+                    "description": "Hintergrundbewegung, z. B. Wellen.",
+                    "name": "Bewegung"
+                },
+                "fading_pixels": {
+                    "description": "Funkel-Ebene.",
+                    "name": "Funkelnde Pixel"
+                }
+            }
+        },
+        "stop_effect": {
+            "name": "Effekt beenden",
+            "description": "Den laufenden Effekt beenden (Stream oder sACN); sACN-Einstellungen wie vor den Effekten."
         }
     },
     "selector": {

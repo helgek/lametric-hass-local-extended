@@ -1,6 +1,7 @@
 """Tests for the LaMetric SKY light platform."""
 
 import asyncio
+import copy
 import math
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -25,7 +26,6 @@ from custom_components.lametric_local_extended.const import (
     CONF_STREAM_CLOCK_COLOR,
     CONF_STREAM_CONFIG,
     CONF_STREAM_MASK,
-    CONF_STREAM_RENDERER,
     CONF_STREAM_RGB_DATA,
     CONF_STREAM_SESSION_ID,
     SERVICE_GET_SKY_LAYOUT,
@@ -33,11 +33,9 @@ from custom_components.lametric_local_extended.const import (
     SERVICE_SEND_STREAM_DATA,
     SERVICE_START_STREAM,
     SERVICE_STOP_STREAM,
-    SERVICE_UPDATE_STREAM_RENDERER,
 )
 from custom_components.lametric_local_extended.light import (
     LIGHTS,
-    RENDERER_OPTIONS,
     START_RENDERER_SCHEMA,
     LaMetricLightEntity,
     _coerce_dynamics,
@@ -72,6 +70,9 @@ def _build_sky_coordinator() -> MagicMock:
     coordinator.device.stop_stream = AsyncMock()
     coordinator.async_set_stream_active = AsyncMock()
     coordinator.async_leave_dmx = AsyncMock()
+    coordinator.app_settings = None
+    coordinator.effect_output = None
+    coordinator.stream_custom = {}
     coordinator.async_refresh_stream_state = AsyncMock()
     coordinator.selected_mask_id = None
     coordinator.last_update_success = True
@@ -194,8 +195,8 @@ SACN_SERVICES = (
     "send_sacn_frame",
     "sacn_test_pattern",
     "stop_sacn",
-    "start_sacn_effect",
 )
+EFFECT_SERVICES = ("start_effect", "update_effect", "stop_effect")
 
 
 def test_async_setup_entry_adds_entity_and_registers_services() -> None:
@@ -224,14 +225,17 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
         ("send_sacn_frame", "_async_send_sacn_frame"),
         ("sacn_test_pattern", "_async_sacn_test_pattern"),
         ("stop_sacn", "_async_stop_sacn"),
-        ("start_sacn_effect", "_async_start_sacn_effect"),
+    ]
+    effects = [c for c in calls if c.args[0] in EFFECT_SERVICES]
+    assert [(c.args[0], c.args[2]) for c in effects] == [
+        ("start_effect", "_async_start_effect"),
+        ("update_effect", "_async_update_effect"),
+        ("stop_effect", "async_stop_effect"),
     ]
     # HA only takes a dict (or an entity service schema) for entity services
-    assert all(isinstance(c.args[1], dict) for c in sacn)
-    calls = [c for c in calls if c.args[0] not in SACN_SERVICES]
-    assert calls[-1].args[0] == "start_stream_template"
-    assert calls[-1].args[2] == "_async_start_stream_template"
-    assert calls[:-1] == [
+    assert all(isinstance(c.args[1], dict) for c in sacn + effects)
+    calls = [c for c in calls if c.args[0] not in SACN_SERVICES + EFFECT_SERVICES]
+    assert calls == [
         call(
             SERVICE_GET_SKY_LAYOUT,
             {},
@@ -246,10 +250,7 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
         ),
         call(
             SERVICE_START_STREAM,
-            {
-                vol.Required(CONF_STREAM_CONFIG): _coerce_stream_config,
-                vol.Optional(CONF_STREAM_RENDERER): START_RENDERER_SCHEMA,
-            },
+            {vol.Required(CONF_STREAM_CONFIG): _coerce_stream_config},
             "_async_start_stream",
             supports_response=SupportsResponse.OPTIONAL,
         ),
@@ -268,11 +269,6 @@ def test_async_setup_entry_adds_entity_and_registers_services() -> None:
                 vol.Optional(CONF_STREAM_MASK): str,
             },
             "_async_send_stream_data",
-        ),
-        call(
-            SERVICE_UPDATE_STREAM_RENDERER,
-            RENDERER_OPTIONS,
-            "_async_update_stream_renderer",
         ),
     ]
 
@@ -540,8 +536,7 @@ def test_start_stream_with_renderer_runs_and_stop_stream_stops_it() -> None:
         assert not [key for key in attributes if "fps" in key]
         coordinator.async_set_stream_active.assert_awaited_once_with(True)
         # Polling is paused before the stream starts and no poll runs after it.
-        assert coordinator.method_calls[0] == call.async_leave_dmx()
-        assert coordinator.method_calls[1] == call.async_set_stream_active(True)
+        assert coordinator.method_calls[0] == call.async_set_stream_active(True)
         coordinator.async_request_refresh.assert_not_awaited()
 
         renderer.return_value.async_stop = AsyncMock()
@@ -690,7 +685,7 @@ def test_update_stream_renderer_merges_options() -> None:
         running.effect.OPTIONS = frozenset({"colors", "gradient_angle"})
 
         asyncio.run(
-            entity._async_update_stream_renderer(
+            entity._async_update_effect(
                 fps=10, colors=[(1, 2, 3), (4, 5, 6)], mask="-1"
             )
         )
@@ -701,16 +696,14 @@ def test_update_stream_renderer_merges_options() -> None:
         running.set_mask.assert_called_once_with(None)
         running.set_clock.assert_not_called()
 
-        asyncio.run(
-            entity._async_update_stream_renderer(clock=True, clock_color=(0, 1, 2))
-        )
+        asyncio.run(entity._async_update_effect(clock=True, clock_color=(0, 1, 2)))
         running.set_clock.assert_called_once()
         assert running.set_clock.call_args.args[:2] == (True, (0, 1, 2))
 
         with pytest.raises(ServiceValidationError, match="clock_color requires"):
-            asyncio.run(entity._async_update_stream_renderer(clock_color=(1, 1, 1)))
+            asyncio.run(entity._async_update_effect(clock_color=(1, 1, 1)))
         with pytest.raises(ServiceValidationError, match="Unsupported options"):
-            asyncio.run(entity._async_update_stream_renderer(transition=1.0))
+            asyncio.run(entity._async_update_effect(transition=1.0))
 
 
 def test_update_stream_renderer_replaces_motion_and_fading_pixels() -> None:
@@ -724,12 +717,12 @@ def test_update_stream_renderer_replaces_motion_and_fading_pixels() -> None:
         running.effect.OPTIONS = frozenset({"colors", "gradient_angle"})
 
         # Omitting both options entirely must not touch either overlay.
-        asyncio.run(entity._async_update_stream_renderer(fps=10))
+        asyncio.run(entity._async_update_effect(fps=10))
         running.set_motion.assert_not_called()
         running.set_fading_pixels.assert_not_called()
 
         asyncio.run(
-            entity._async_update_stream_renderer(
+            entity._async_update_effect(
                 motion=("waves", {"wave_floor": 0.2}),
                 fading_pixels={"fade_speed": 0.02},
             )
@@ -740,17 +733,15 @@ def test_update_stream_renderer_replaces_motion_and_fading_pixels() -> None:
         )
 
         # An explicit None must disable rather than be mistaken for "omitted".
-        asyncio.run(
-            entity._async_update_stream_renderer(motion=None, fading_pixels=None)
-        )
+        asyncio.run(entity._async_update_effect(motion=None, fading_pixels=None))
         assert running.set_motion.call_args.args[0] is None
         assert running.set_fading_pixels.call_args.args[0] is None
 
 
 def test_update_stream_renderer_requires_running_renderer() -> None:
     entity, _ = _stream_entity()
-    with pytest.raises(ServiceValidationError, match="No renderer is running"):
-        asyncio.run(entity._async_update_stream_renderer(fps=5))
+    with pytest.raises(ServiceValidationError, match="No effect is running"):
+        asyncio.run(entity._async_update_effect(fps=5))
 
 
 def test_unreachable_device_stops_the_stream_again() -> None:
@@ -1163,8 +1154,8 @@ def test_stream_template_starts_with_its_mask_and_records_the_source() -> None:
             assert coordinator.stream_template == "Valentine's Day"
             assert coordinator.stream_source == "template"
             # an action: overrides and its own source
-            await entity._async_start_stream_template(
-                "Music", source="music", colors=[(1, 2, 3), (4, 5, 6)]
+            await entity._async_start_effect(
+                template="Music", source="music", colors=[(1, 2, 3), (4, 5, 6)]
             )
             assert coordinator.stream_source == "music"
             assert coordinator.stream_template == "Music"
@@ -1175,47 +1166,100 @@ def test_stream_template_starts_with_its_mask_and_records_the_source() -> None:
 
 def test_unknown_stream_template_is_refused() -> None:
     entity, _coordinator = _stream_entity()
-    with pytest.raises(ServiceValidationError, match="Unknown stream template"):
+    with pytest.raises(ServiceValidationError, match="Unknown template"):
         asyncio.run(entity.async_start_template("Nope"))
 
 
-def test_sacn_matrix_switches_sacn_on_in_matrix_mode() -> None:
-    """Sending by sACN switches it on again (a stream switches it off)."""
+class _FakeSettings:
+    """The SKY's sACN settings as the private API reads and writes them."""
+
+    def __init__(self, dmx: dict) -> None:
+        self.dmx = dmx
+        self.writes: list[dict] = []
+
+    async def _async_read_dmx(self) -> dict:
+        return copy.deepcopy(self.dmx)
+
+    async def async_write_dmx(self, config: dict) -> None:
+        self.writes.append(copy.deepcopy(config))
+        self.dmx = copy.deepcopy(config)
+
+
+def _takeover_entity(dmx: dict):
+    from custom_components.lametric_local_extended.dmx_takeover import DmxTakeover
+
     coordinator = _build_sky_coordinator()
-    settings = MagicMock()
-    off = {
-        "enabled": False,
-        "fixture_mode": "matrix",
-        "matrix_mapping": {
-            "matrix_size": {"width": 2, "height": 1},
-            "data_direction": "rows",
-            "display_mode": "triangulated",
-            "data_mapping": [{"uni": 1, "address": 1, "len": 6}],
-        },
-    }
-    settings._async_read_dmx = AsyncMock(return_value=off)
-
-    async def enable(enabled: bool) -> None:
-        settings.dmx = {**off, "enabled": enabled}
-
-    settings.async_set_dmx_enabled = AsyncMock(side_effect=enable)
+    settings = _FakeSettings(dmx)
     coordinator.app_settings = settings
-    entity = LaMetricLightEntity(coordinator, _sky_description())
-    matrix = asyncio.run(entity._async_sacn_matrix())
-    settings.async_set_dmx_enabled.assert_awaited_once_with(True)
-    assert (matrix.width, matrix.height) == (2, 1)
-
-
-def test_sacn_matrix_leaves_other_modes_alone() -> None:
-    """sACN in another mode than Matrix is not switched on."""
-    coordinator = _build_sky_coordinator()
-    settings = MagicMock()
-    settings._async_read_dmx = AsyncMock(
-        return_value={"enabled": False, "fixture_mode": "panels"}
+    coordinator.private_device.get_layout = AsyncMock(
+        return_value={
+            "areas": {
+                "freeform": {
+                    "triangulated": [{"x": 0, "y": 0, "width": 4, "height": 2}]
+                }
+            }
+        }
     )
-    settings.async_set_dmx_enabled = AsyncMock()
-    coordinator.app_settings = settings
-    entity = LaMetricLightEntity(coordinator, _sky_description())
-    with pytest.raises(ServiceValidationError, match="Matrix"):
-        asyncio.run(entity._async_sacn_matrix())
-    settings.async_set_dmx_enabled.assert_not_awaited()
+    with patch("custom_components.lametric_local_extended.dmx_takeover.Store"):
+        takeover = DmxTakeover(MagicMock(), "entry")
+    takeover._store = MagicMock(async_load=AsyncMock(return_value=None))
+    takeover._store.async_save = AsyncMock()
+    takeover._store.async_remove = AsyncMock()
+    coordinator.dmx_takeover = takeover
+    return LaMetricLightEntity(coordinator, _sky_description()), settings
+
+
+PANEL_LAMP = {
+    "enabled": True,
+    "fixture_mode": "panel_color",
+    "one_color_mapping": {"uni": 3, "address": 7, "len": 3},
+    "panel_color_mapping": {"p1": {"uni": 2, "address": 1, "len": 3}},
+    "matrix_mapping": {"display_mode": "pixalated", "data_direction": "rows"},
+}
+
+
+def test_sacn_effect_sets_up_the_matrix_and_gives_the_settings_back() -> None:
+    """Panel Lamp before the effect: matrix for it, Panel Lamp again after."""
+    entity, settings = _takeover_entity(copy.deepcopy(PANEL_LAMP))
+    matrix = asyncio.run(entity._async_sacn_matrix())
+    assert (matrix.width, matrix.height) == (4, 2)
+    written = settings.writes[-1]
+    assert written["enabled"] is True and written["fixture_mode"] == "matrix"
+    assert written["matrix_mapping"]["display_mode"] == "triangulated"
+    assert written["matrix_mapping"]["data_mapping"] == [
+        {"uni": 1, "address": 1, "len": 24}
+    ]
+    assert written["panel_color_mapping"] == PANEL_LAMP["panel_color_mapping"]
+    asyncio.run(entity._async_stop_sacn())
+    assert settings.dmx == PANEL_LAMP
+
+
+def test_sacn_settings_changed_during_the_effect_stay() -> None:
+    entity, settings = _takeover_entity(copy.deepcopy(PANEL_LAMP))
+    asyncio.run(entity._async_sacn_matrix())
+    settings.dmx = {**settings.dmx, "fixture_mode": "one_color"}  # changed by hand
+    asyncio.run(entity._async_stop_sacn())
+    assert settings.dmx["fixture_mode"] == "one_color"
+
+
+def test_sacn_off_before_is_off_again_after_stream_and_sacn() -> None:
+    """Off before: on for sACN, off for the stream, off (as kept) at the end."""
+    off = {**copy.deepcopy(PANEL_LAMP), "enabled": False}
+    entity, settings = _takeover_entity(copy.deepcopy(off))
+    asyncio.run(entity._async_sacn_matrix())
+    assert settings.dmx["enabled"] is True
+    asyncio.run(entity._async_dmx_off())  # a stream follows
+    assert settings.dmx["enabled"] is False
+    asyncio.run(entity._async_release_dmx())
+    assert settings.dmx == off
+
+
+def test_effect_output_auto_follows_the_effect() -> None:
+    entity, _ = _takeover_entity({})
+    assert entity._resolve_output("gif", None) == "sacn"
+    assert entity._resolve_output("plasma", None) == "stream"
+    assert entity._resolve_output("plasma", "sacn") == "sacn"
+    entity.coordinator.stream_custom = {"_settings": {"output": "stream"}}
+    assert entity._resolve_output("gif", None) == "stream"
+    entity.coordinator.app_settings = None
+    assert entity._resolve_output("gif", "auto") == "stream"

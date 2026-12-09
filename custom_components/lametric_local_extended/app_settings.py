@@ -1372,6 +1372,17 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         await self.async_set_dmx_enabled(False)
         return True
 
+    async def async_write_dmx(self, config: dict[str, Any]) -> None:
+        """Write a whole sACN/DMX configuration (an effect's or a kept one)."""
+        if config.get("enabled") and self.before_show is not None:
+            await self.before_show()  # DMX input is only visible while on
+        try:
+            await self.api.put_dmx(config)
+        except LaMetricPrivateApiError as error:
+            raise HomeAssistantError(f"Could not change DMX: {error}") from error
+        self.dmx = config
+        self.async_update_listeners()
+
     async def async_set_dmx_enabled(self, enabled: bool) -> None:
         """Switch sACN/DMX input on or off.
 

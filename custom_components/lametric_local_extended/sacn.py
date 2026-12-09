@@ -303,6 +303,25 @@ def pattern_frame(
     raise ValueError(f"Unknown test pattern: {name}")
 
 
+async def async_resolve(host: str) -> str:
+    """The IPv4 address of ``host``, looked up once.
+
+    Sending to a host name makes every packet look it up again (48 packets
+    a frame): resolved once, a frame goes out in well under a millisecond.
+    """
+    try:
+        socket.inet_aton(host)
+    except OSError:
+        pass
+    else:
+        return host
+    loop = asyncio.get_running_loop()
+    infos = await loop.getaddrinfo(
+        host, SACN_PORT, family=socket.AF_INET, type=socket.SOCK_DGRAM
+    )
+    return str(infos[0][4][0])
+
+
 def _udp_socket() -> socket.socket:
     """A non-blocking UDP socket for sending."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -321,6 +340,7 @@ class SacnSender:
         self._socket: socket.socket | None = None
         self._last: dict[int, bytearray] | None = None
         self._keepalive: asyncio.Task[None] | None = None
+        self._address: str | None = None
 
     @property
     def active(self) -> bool:
@@ -339,12 +359,14 @@ class SacnSender:
                 self.cid, universe, sequence, bytes(data), terminated=terminated
             )
             try:
-                self._socket.sendto(packet, (self.host, SACN_PORT))
+                self._socket.sendto(packet, (self._address or self.host, SACN_PORT))
             except OSError as error:
                 LOGGER.debug("sACN packet to %s not sent: %s", self.host, error)
 
     async def async_send(self, universes: dict[int, bytearray]) -> None:
         """Send a frame now and keep resending it."""
+        if self._address is None:
+            self._address = await async_resolve(self.host)
         self._last = universes
         self._send(universes)
         if not self.active:
@@ -391,9 +413,15 @@ class SacnOutput:
         self._last: dict[int, bytearray] | None = None
 
     def open(self) -> None:
-        """Create the socket."""
+        """Create the socket, connected to the SKY (``host`` is an address)."""
         if self._socket is None:
-            self._socket = _udp_socket()
+            sock = _udp_socket()
+            try:
+                sock.connect((self.host, SACN_PORT))
+            except OSError:
+                sock.close()
+                raise
+            self._socket = sock
 
     def _send(
         self, universes: Mapping[int, bytes | bytearray], terminated: bool
@@ -407,7 +435,7 @@ class SacnOutput:
                 self.cid, universe, self._sequence, bytes(data), terminated=terminated
             )
             try:
-                sock.sendto(packet, (self.host, SACN_PORT))
+                sock.send(packet)
             except OSError as error:
                 LOGGER.debug("sACN packet to %s not sent: %s", self.host, error)
 

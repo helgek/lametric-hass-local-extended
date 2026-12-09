@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b32 (unreleased)
+
+- sACN: the SKY's address is looked up once and the effect output uses a
+  connected socket. An sACN effect reached only about 9 of 30 fps, even a
+  plain gradient - likely because each of the 48 packets of a frame was
+  addressed anew.
+
 ## 1.0.0b31 (unreleased)
 
 - sACN in mode Matrix is switched on again by `start_sacn_effect`,

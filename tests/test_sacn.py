@@ -215,6 +215,12 @@ def test_renderer_plays_an_effect_on_the_sacn_matrix(monkeypatch) -> None:
         def sendto(self, data: bytes, _address: tuple[str, int]) -> None:
             sent.append(data)
 
+        def connect(self, address: tuple[str, int]) -> None:
+            assert address == ("192.168.0.50", 5568)
+
+        def send(self, data: bytes) -> None:
+            sent.append(data)
+
         def close(self) -> None:
             self.closed = True
 
@@ -342,3 +348,24 @@ def test_gif_cuts_a_sprite_sheet_into_frames() -> None:
     assert len(effect.frames) == 1  # the whole picture again
     with pytest.raises(ValueError, match="exceed"):
         effect.update({"frame_width": 32, "frame_height": 8})
+
+
+def test_resolve_keeps_an_address_and_looks_up_a_name(monkeypatch) -> None:
+    import asyncio
+
+    from custom_components.lametric_local_extended import sacn
+
+    async def run() -> tuple[str, str]:
+        loop = asyncio.get_running_loop()
+
+        async def getaddrinfo(host, port, **_kwargs):
+            assert (host, port) == ("sky.local", 5568)
+            return [(2, 2, 17, "", ("192.168.0.77", port))]
+
+        monkeypatch.setattr(loop, "getaddrinfo", getaddrinfo)
+        return (
+            await sacn.async_resolve("192.168.0.50"),
+            await sacn.async_resolve("sky.local"),
+        )
+
+    assert asyncio.run(run()) == ("192.168.0.50", "192.168.0.77")

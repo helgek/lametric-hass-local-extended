@@ -80,6 +80,7 @@ from .sacn import (
     SacnMatrix,
     SacnOutput,
     SacnSender,
+    async_resolve,
     frame_universes,
     matrix_from_config,
     matrix_grid,
@@ -1370,11 +1371,13 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         if self._stream_session_id is not None or self._renderer is not None:
             await self._async_stop_stream()
         await self._async_stop_sacn()
-        output = SacnOutput(
-            self.coordinator.device.host,
-            self.coordinator.config_entry.entry_id,
-            matrix,
-        )
+        try:
+            address = await async_resolve(self.coordinator.device.host)
+        except OSError as error:
+            raise HomeAssistantError(
+                f"Cannot resolve the SKY at {self.coordinator.device.host}: {error}"
+            ) from error
+        output = SacnOutput(address, self.coordinator.config_entry.entry_id, matrix)
         try:
             renderer = SkyRenderer(
                 self.hass,

@@ -8,7 +8,7 @@
   Matrix rain, Shooting stars, Level, Zones, Text, …; Off stops the stream),
   live controls of the running stream (Clock, Clock colour, Waves, Sparkle,
   Angle, Wave duration) and sensor **Source** (template / script / music /
-  night / …). The streaming mask and the stream preview moved to this device
+  night / …; attribute colors: the colours shown). The streaming mask and the stream preview moved to this device
   (same entity ids).
 - Action `start_stream_template`: start a template from automations, with
   any renderer option overriding the template's (e.g. the colours of the

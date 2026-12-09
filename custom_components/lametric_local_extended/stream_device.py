@@ -319,6 +319,7 @@ class StreamSourceSensor(StreamEntity, SensorEntity):
         return {
             "template": self.coordinator.stream_template,
             "effect": self._controls.get("effect"),
+            "colors": self._controls.get("colors"),
         }
 
     @property

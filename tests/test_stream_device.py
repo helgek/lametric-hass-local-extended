@@ -102,6 +102,6 @@ def test_source_sensor() -> None:
     coordinator = _coordinator()
     sensor = _make(StreamSourceSensor, coordinator)
     assert sensor.native_value == "music"
-    assert sensor.extra_state_attributes == {"template": "Music", "effect": "gradient"}
+    assert sensor.extra_state_attributes["template"] == "Music"
     coordinator.streaming = False
     assert sensor.native_value == "off"

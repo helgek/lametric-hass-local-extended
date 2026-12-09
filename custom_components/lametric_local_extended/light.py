@@ -720,6 +720,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         )
         return {
             "name": effect_name,
+            "colors": options.get(CONF_STREAM_COLORS),
             "follows_mask": mask is None,
             "effect": effect,
             "fps": fps,
@@ -739,6 +740,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         prepared = dict(prepared)
         name = prepared.pop("name")
         follows_mask = prepared.pop("follows_mask", False)
+        colors = prepared.pop("colors", None)
         try:
             renderer = SkyRenderer(
                 self.hass,
@@ -759,6 +761,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self.coordinator.stream_template = None
         self.coordinator.stream_controls = {
             "effect": name,
+            "colors": [list(color) for color in colors] if colors else None,
             "clock": bool(prepared.get("clock")),
             "clock_color": prepared.get("clock_color"),
             "waves": prepared.get("motion") is not None,
@@ -909,6 +912,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             controls["sparkle"] = options[CONF_STREAM_FADING_PIXELS] is not None
         if CONF_STREAM_GRADIENT_ANGLE in options:
             controls["gradient_angle"] = options[CONF_STREAM_GRADIENT_ANGLE]
+        if CONF_STREAM_COLORS in options:
+            controls["colors"] = [list(color) for color in options[CONF_STREAM_COLORS]]
         self.coordinator.async_update_listeners()
 
     async def async_start_template(

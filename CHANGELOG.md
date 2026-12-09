@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b30 (unreleased)
+
+- sACN `gif` (fit `sprite`/`tile`): one picture pixel is one LED cell again
+  (2 x 2 matrix pixels on the triangle grid) - the sprite was half size.
+- sACN: the panels no longer grow into pixels next to them (those have no
+  LEDs), so a sprite is placed on the panels instead of over a panel tip.
+
 ## 1.0.0b29 (unreleased)
 
 - sACN: also no zigzag at horizontal panel edges (seen with

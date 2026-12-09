@@ -163,7 +163,9 @@ def _panel_labels(
     for index, poly in enumerate(polygons):
         draw.polygon(poly, fill=index + 1)
     if seams_right:
-        labels, cells = centre_labels(labels, polygons), None
+        # every matrix pixel has its own LEDs: no votes, and no growing into
+        # pixels where no panel lies (they have no LEDs)
+        return centre_labels(labels, polygons)
     votes: dict[tuple[int, int], dict[int, int]] = {}
     for index, poly in enumerate(polygons):
         if cells is None or len(poly) != 3:

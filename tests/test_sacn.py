@@ -274,3 +274,33 @@ def test_panel_geometry_gives_vertical_edges_to_the_right_panel() -> None:
     assert right_label != left_label
     assert {fixed.labels.getpixel((16, y)) for y in range(1, 14)} == {right_label}
     assert {fixed.labels.getpixel((15, y)) for y in range(1, 14)} == {left_label}
+
+
+def test_gif_sprite_on_the_triangle_grid_uses_two_pixels_per_cell() -> None:
+    from custom_components.lametric_local_extended.sky_gif import GifEffect
+
+    # one square of two straight panels, legs of 16 units = 8 cells
+    panels = (
+        Panel("a", "t64", 0, (Point(0, 0), Point(16, 0), Point(0, 16))),
+        Panel("b", "t64", 0, (Point(16, 0), Point(16, 16), Point(0, 16))),
+    )
+    effect = GifEffect(16, 16, {})
+    effect.seams_right = True
+    effect.grid = Grid(16, 16, panels)
+    assert effect.cell == (2.0, 2.0)
+    x, y, width, height = effect.sprite_box((8, 8))
+    assert (width, height) == (16, 16)  # 8 x 8 cells fill the square
+    assert (x, y) == (0, 0)
+
+
+def test_panel_geometry_on_the_matrix_does_not_grow_past_the_panels() -> None:
+    from custom_components.lametric_local_extended.sky_pixels import PanelGeometry
+
+    panel = Panel("a", "t64", 0, (Point(0, 0), Point(16, 0), Point(0, 16)))
+    grid = Grid(16, 16, (panel,))
+    geometry = PanelGeometry(grid, 16, 16, seams_right=True)
+    grown = PanelGeometry(grid, 16, 16)
+    # past the diagonal x + y = 16
+    assert geometry.labels.getpixel((9, 9)) == 0
+    assert grown.labels.getpixel((9, 9)) == 1
+    assert geometry.labels.getpixel((2, 2)) == 1

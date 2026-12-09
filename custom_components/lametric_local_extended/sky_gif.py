@@ -18,13 +18,22 @@ Without a picture a beating pixel heart plays. The light loads the picture
 from __future__ import annotations
 
 import io
+import math
+import statistics
 from collections.abc import Mapping
 from time import monotonic
 from typing import Any
 
 from PIL import Image, ImageSequence
 
-from .sky_pixels import BLACK, Color, _color, _LayoutEffect, _positive
+from .sky_pixels import (
+    BLACK,
+    Color,
+    _cells_per_side,
+    _color,
+    _LayoutEffect,
+    _positive,
+)
 
 GIF_FITS = ("sprite", "fill", "tile", "panels")
 MAX_FRAMES = 200
@@ -122,14 +131,25 @@ class GifEffect(_LayoutEffect):
 
     @property
     def cell(self) -> tuple[float, float]:
-        """Canvas pixels per LED cell (x, y) as the SKY stretches the canvas."""
+        """Canvas pixels per LED cell (x, y) as the SKY stretches the canvas.
+
+        A grid unit is a cell on the pixel grid (8 per panel leg); the
+        triangle grid of an sACN matrix has more units per leg.
+        """
         grid = self.grid
         if grid is None or not grid.panels:
             return 1.0, 1.0
         points = [p for panel in grid.panels for p in panel.vertexes]
+        # most panels lie straight; turned ones may be drawn smaller
+        units = max(
+            1.0,
+            statistics.median(
+                _leg(panel) / _cells_per_side(panel.type) for panel in grid.panels
+            ),
+        )
         return (
-            self.width / max(1, max(p.x for p in points)),
-            self.height / max(1, max(p.y for p in points)),
+            self.width / max(1, max(p.x for p in points)) * units,
+            self.height / max(1, max(p.y for p in points)) * units,
         )
 
     def sprite_box(self, picture_size: tuple[int, int]) -> tuple[int, int, int, int]:
@@ -244,6 +264,14 @@ class GifEffect(_LayoutEffect):
                 return self._place(index)
             position -= duration
         return self._place(len(self.frames) - 1)
+
+
+def _leg(panel: Any) -> float:
+    """Length of a panel's shortest side (a leg of a triangle)."""
+    points = [(p.x, p.y) for p in panel.vertexes]
+    return min(
+        math.dist(a, b) for a, b in zip(points, points[1:] + points[:1], strict=True)
+    )
 
 
 def _bounds(

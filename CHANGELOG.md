@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0b35 (unreleased)
+
+- Divoom: a random pick (`divoom:search:...`, `divoom:category:...`) skips
+  artworks in a format not decoded here (e.g. the old format 13) and tries
+  up to five others; such artworks are left out of later picks.
+
 ## 1.0.0b34 (unreleased)
 
 - Divoom gallery, no account needed: the new action `find_divoom_art`

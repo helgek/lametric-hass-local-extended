@@ -59,6 +59,7 @@ CATEGORIES = {
 SEARCH_CACHE_SECONDS = 15 * 60
 MIN_REQUEST_INTERVAL = 2.1  # the service answers 30 requests a minute
 MAX_FILE_BYTES = 1024 * 1024
+MAX_TRIES = 5  # random pick: artworks tried before giving up
 CACHE_FOLDER = ".storage/lametric_local_extended_divoom"
 
 _AES_KEY = b"78hrey23y28ogs89"
@@ -123,6 +124,7 @@ class DivoomGallery:
         self._lock = asyncio.Lock()
         self._last_request = 0.0
         self._searches: dict[tuple[Any, ...], tuple[float, list[DivoomArt]]] = {}
+        self._bad: set[str] = set()  # artworks in a format not decoded here
 
     async def _async_post(self, command: str, body: dict[str, Any]) -> dict[str, Any]:
         session = async_get_clientsession(self.hass)
@@ -216,17 +218,29 @@ class DivoomGallery:
                 query=value if kind == "search" else None,
                 category=value if kind == "category" else None,
             )
-            if not arts:
+            candidates = [art.file_id for art in arts if art.file_id not in self._bad]
+            random.shuffle(candidates)
+            if not candidates:
                 raise ServiceValidationError(f"No Divoom artwork found for {value}")
-            file_id = random.choice(arts).file_id  # noqa: S311 - not security
-        else:
-            file_id = spec
+            # some artworks use formats not decoded here: try a few others
+            last: ServiceValidationError | None = None
+            for file_id in candidates[:MAX_TRIES]:
+                try:
+                    return await self._async_png(file_id)
+                except ServiceValidationError as error:
+                    last = error
+            assert last is not None
+            raise last
+        return await self._async_png(spec)
+
+    async def _async_png(self, file_id: str) -> bytes:
         if not re.fullmatch(r"[A-Za-z0-9/_.\-]+", file_id) or ".." in file_id:
             raise ServiceValidationError(f"Not a Divoom file id: {file_id}")
         data = await self._async_file(file_id)
         try:
             frames = decode(data)
         except ValueError as error:
+            self._bad.add(file_id)
             raise ServiceValidationError(
                 f"Divoom artwork {file_id}: {error}"
             ) from error

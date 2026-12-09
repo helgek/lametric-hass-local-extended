@@ -223,3 +223,30 @@ def test_picture_refuses_odd_file_ids(tmp_path) -> None:
     gallery = divoom.DivoomGallery(_hass(tmp_path))
     with pytest.raises(ServiceValidationError, match="Not a Divoom file id"):
         asyncio.run(gallery.async_picture("divoom:../../secrets.yaml"))
+
+
+def test_random_pick_skips_artworks_in_other_formats(monkeypatch, tmp_path) -> None:
+    listing = {
+        "ReturnCode": 0,
+        "FileList": [
+            {"GalleryId": 1, "FileId": "group1/old", "FileSize": 1, "FileType": 0},
+            {"GalleryId": 2, "FileId": "group1/new", "FileSize": 1, "FileType": 0},
+        ],
+    }
+    files = {
+        "https://f.divoom-gz.com/group1/old": bytes([13, 0, 0, 0]),
+        "https://f.divoom-gz.com/group1/new": bytes([8]) + _aes(_tile((9, 8, 7))),
+    }
+    session = MagicMock()
+    session.post = lambda *_a, **_k: _Response(200, listing)
+    session.get = lambda url, **_k: _Response(200, body=files[url])
+    monkeypatch.setattr(divoom, "async_get_clientsession", lambda _hass: session)
+    monkeypatch.setattr(divoom.random, "shuffle", lambda _items: None)
+    gallery = divoom.DivoomGallery(_hass(tmp_path))
+
+    async def run() -> bytes:
+        return await gallery.async_picture("divoom:search:cat")
+
+    png = asyncio.run(run())
+    assert Image.open(io.BytesIO(png)).convert("RGB").getpixel((0, 0)) == (9, 8, 7)
+    assert gallery._bad == {"group1/old"}

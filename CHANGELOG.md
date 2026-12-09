@@ -3,6 +3,8 @@
 ## 1.0.0b37 (unreleased)
 
 - The SKY light shows `effect_output` also while an sACN effect runs.
+- The SKY light (on/off, brightness) is repeated on the SKY Effects and the
+  SKY sACN devices, as on every effect device.
 
 ## 1.0.0b36 (unreleased)
 

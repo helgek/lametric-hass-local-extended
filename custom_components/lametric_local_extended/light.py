@@ -70,6 +70,7 @@ from .coordinator import (
     LaMetricConfigEntry,
     LaMetricCoordinator,
 )
+from .device_settings import sacn_device_info
 from .dmx_takeover import matrix_config, same_matrix
 from .effect_entities import (
     build_effect_entities,
@@ -108,7 +109,7 @@ from .sky_render import (
     SkyRenderer,
     check_frame_size,
 )
-from .stream_device import stream_lights
+from .stream_device import stream_device_info, stream_lights
 from .stream_templates import (
     SOURCE_SCRIPT,
     SOURCE_TEMPLATE,
@@ -454,6 +455,19 @@ async def async_setup_entry(
         LaMetricLightEntity(coordinator, description) for description in LIGHTS
     )
     async_add_entities(stream_lights(hass, coordinator))  # "SKY Effects" device
+    # the SKY light (on/off, brightness) on the SKY Effects and sACN devices too
+    sky_copies = [
+        EffectSkyLight(
+            coordinator, LIGHTS[0], "effects", stream_device_info(hass, coordinator)
+        )
+    ]
+    if coordinator.app_settings is not None:
+        sky_copies.append(
+            EffectSkyLight(
+                coordinator, LIGHTS[0], "sacn", sacn_device_info(coordinator)
+            )
+        )
+    async_add_entities(sky_copies)
 
     platform = async_get_current_platform()
     platform.async_register_entity_service(

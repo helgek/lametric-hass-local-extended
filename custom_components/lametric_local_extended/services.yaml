@@ -707,6 +707,14 @@ start_sacn_effect:
           min: 1
           max: 30
           mode: box
+    clock:
+      required: false
+      selector:
+        boolean:
+    clock_color:
+      required: false
+      selector:
+        color_rgb:
     mask:
       required: false
       selector:

@@ -369,3 +369,55 @@ def test_resolve_keeps_an_address_and_looks_up_a_name(monkeypatch) -> None:
         )
 
     assert asyncio.run(run()) == ("192.168.0.50", "192.168.0.77")
+
+
+def test_pixel_cell_map_puts_each_matrix_pixel_on_its_pixel_grid_cell() -> None:
+    from custom_components.lametric_local_extended.sky_layout import SkyLayout
+    from custom_components.lametric_local_extended.sky_mask import pixel_cell_map
+
+    # one panel: 4 units a leg on the pixel grid, 8 on the matrix
+    pixel = Grid(4, 4, (Panel("a", "t64", 0, (Point(0, 0), Point(4, 0), Point(0, 4))),))
+    matrix = Grid(
+        8, 8, (Panel("a", "t64", 0, (Point(0, 0), Point(8, 0), Point(0, 8))),)
+    )
+    cells = pixel_cell_map(SkyLayout(pixel, matrix, None), matrix, 8, 8)
+    assert cells[0] == 0  # matrix (0, 0) -> cell (0, 0)
+    assert cells[3] == 1  # matrix (3, 0) -> cell (1, 0)
+    assert cells[2 * 8 + 5] == 1 * 4 + 2  # matrix (5, 2) -> cell (2, 1)
+    assert cells[7 * 8 + 7] == -1  # off the panel
+
+
+def test_renderer_draws_the_clock_through_the_cell_map() -> None:
+    from datetime import datetime
+    from unittest.mock import MagicMock
+
+    from custom_components.lametric_local_extended.sky_gradient import GradientEffect
+    from custom_components.lametric_local_extended.sky_layout import (
+        SkyLayout,
+        clock_intensities,
+    )
+    from custom_components.lametric_local_extended.sky_render import SkyRenderer
+
+    square = (Point(0, 0), Point(14, 0), Point(14, 10), Point(0, 10))
+    pixel = Grid(14, 10, (Panel("a", "t64", 0, square),))
+    layout = SkyLayout(pixel, pixel, None)
+    cell_map = [y // 2 * 14 + x // 2 for y in range(20) for x in range(28)]
+    renderer = SkyRenderer(
+        MagicMock(),
+        effect=GradientEffect(28, 20, {"colors": [(0, 0, 0)] * 2}),
+        fps=10,
+        output=MagicMock(),
+        layout=layout,
+        clock=True,
+        clock_color=(255, 255, 255),
+        clock_map=cell_map,
+    )
+    now = datetime(2026, 12, 9, 18, 47)
+    frame = renderer._apply_clock(Image.new("RGB", (28, 20)), now)
+    intensities, _ = clock_intensities(28, 20, layout, now)
+    lit = {i for i, value in enumerate(intensities) if value}
+    assert lit
+    for y in range(20):
+        for x in range(28):
+            expected = (y // 2 * 14 + x // 2) in lit
+            assert (frame.getpixel((x, y))[0] > 0) == expected

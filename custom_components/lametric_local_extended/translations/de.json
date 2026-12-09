@@ -761,7 +761,7 @@
             "name": "sACN stoppen"
         },
         "start_sacn_effect": {
-            "description": "Einen Stream-Effekt (z. B. gif, fire, zones) auf der sACN-Matrix abspielen: jede LED-Zelle bekommt eigene Pixel. sACN muss im Modus Matrix an sein. Nimmt die Optionen des Stream-Renderers außer der Uhr; update_stream_renderer ändert sie, stop_sacn beendet ihn.",
+            "description": "Einen Stream-Effekt (z. B. gif, fire, zones) auf der sACN-Matrix abspielen: jede LED-Zelle bekommt eigene Pixel. sACN im Modus Matrix wird bei Bedarf eingeschaltet. Nimmt die Optionen des Stream-Renderers; update_stream_renderer ändert sie, stop_sacn beendet ihn.",
             "fields": {
                 "effect": {
                     "description": "Der Effekt, der abgespielt wird.",
@@ -798,6 +798,14 @@
                 "fps": {
                     "description": "Bilder pro Sekunde, 1-30.",
                     "name": "Bildrate"
+                },
+                "clock": {
+                    "description": "Die Uhr über den Effekt zeichnen, an derselben Stelle wie im Stream.",
+                    "name": "Uhr"
+                },
+                "clock_color": {
+                    "description": "Farbe der Uhr; sonst passend zur Helligkeit des Effekts.",
+                    "name": "Uhrfarbe"
                 },
                 "mask": {
                     "description": "Masken-ID oder -1 für keine.",

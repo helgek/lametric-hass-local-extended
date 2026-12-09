@@ -779,7 +779,7 @@
             "name": "Stop sACN"
         },
         "start_sacn_effect": {
-            "description": "Play a stream effect (e.g. gif, fire, zones) on the sACN matrix: every LED cell gets its own pixels. sACN must be on in mode Matrix. Takes the options of a stream renderer except the clock; update_stream_renderer changes them, stop_sacn stops it.",
+            "description": "Play a stream effect (e.g. gif, fire, zones) on the sACN matrix: every LED cell gets its own pixels. sACN in mode Matrix is switched on if needed. Takes the options of a stream renderer; update_stream_renderer changes them, stop_sacn stops it.",
             "fields": {
                 "effect": {
                     "description": "The effect to play.",
@@ -816,6 +816,14 @@
                 "fps": {
                     "description": "Frames per second, 1-30.",
                     "name": "Frame rate"
+                },
+                "clock": {
+                    "description": "Draw the clock over the effect, where the stream shows it.",
+                    "name": "Clock"
+                },
+                "clock_color": {
+                    "description": "Clock color; defaults to the brightness of the effect.",
+                    "name": "Clock color"
                 },
                 "mask": {
                     "description": "Mask ID, or -1 for none.",

@@ -256,6 +256,7 @@ class SkyRenderer:
         clock: bool = False,
         clock_color: tuple[int, int, int] | None = None,
         mask: bytes | None = None,
+        clock_map: list[int] | None = None,
         motion: SkyMotion | None = None,
         fading_pixels: FadingPixelsLayer | None = None,
         on_stopped: Callable[[], None] | None = None,
@@ -306,6 +307,8 @@ class SkyRenderer:
         self._clock_solid: tuple[tuple[int, int, int], Image.Image] | None = None
         self._clock_key: tuple[int, ...] | None = None
         self._clock_alpha: Image.Image | None = None
+        # sACN matrix: the pixel-grid cell of every frame pixel (-1: none)
+        self._clock_map = clock_map
         self._mask: Image.Image | None = None
         self.set_mask(mask)
         self._motion: SkyMotion | None = None
@@ -431,8 +434,16 @@ class SkyRenderer:
         key = tuple(intensities)
         if key != self._clock_key or self._clock_alpha is None:
             grid = self._layout.pixel
-            cells = Image.frombytes("L", (grid.width, grid.height), bytes(intensities))
-            self._clock_alpha = cells.resize(self._size, Image.Resampling.NEAREST)
+            if self._clock_map is not None:
+                alpha = bytes(
+                    intensities[index] if index >= 0 else 0 for index in self._clock_map
+                )
+                self._clock_alpha = Image.frombytes("L", self._size, alpha)
+            else:
+                cells = Image.frombytes(
+                    "L", (grid.width, grid.height), bytes(intensities)
+                )
+                self._clock_alpha = cells.resize(self._size, Image.Resampling.NEAREST)
             self._clock_key = key
         color = self._clock_color
         if color is None:

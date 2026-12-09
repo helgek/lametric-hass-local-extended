@@ -91,6 +91,7 @@ from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
 from .sky_gif import GIF_FITS, GifEffect
 from .sky_gradient import GradientEffect
 from .sky_layout import Grid, render_clock, stream_grid
+from .sky_mask import pixel_cell_map
 from .sky_motion import BreatheMotion, WavesMotion
 from .sky_pixels import PIXEL_EFFECTS
 from .sky_render import (
@@ -1150,10 +1151,6 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             renderer, sacn = self._sacn_renderer, True
         if renderer is None or not renderer.running:
             raise ServiceValidationError("No renderer is running on this stream")
-        if sacn and (
-            CONF_STREAM_CLOCK in options or CONF_STREAM_CLOCK_COLOR in options
-        ):
-            raise ServiceValidationError("The clock is not available by sACN")
         clock = options.pop(CONF_STREAM_CLOCK, None)
         clock_color = options.pop(CONF_STREAM_CLOCK_COLOR, None)
         mask = options.pop(CONF_STREAM_MASK, None)
@@ -1345,8 +1342,10 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         """Play a stream effect on the sACN matrix (every LED cell its pixels)."""
         matrix = await self._async_sacn_matrix()
         options = dict(options)
-        if options.pop(CONF_STREAM_CLOCK, False) or CONF_STREAM_CLOCK_COLOR in options:
-            raise ServiceValidationError("The clock is not available by sACN")
+        clock = options.pop(CONF_STREAM_CLOCK, False)
+        clock_color = options.pop(CONF_STREAM_CLOCK_COLOR, None)
+        if clock_color is not None and not clock:
+            raise ServiceValidationError("clock_color requires clock to be enabled")
         mask = options.pop(CONF_STREAM_MASK, None)
         fps = options.pop(CONF_STREAM_FPS, MAX_FPS)
         motion_spec = options.pop(CONF_STREAM_MOTION, None)
@@ -1367,6 +1366,11 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             raise ServiceValidationError(str(error)) from error
         self._sacn_grid = grid
         cells = await self._async_sacn_mask(mask, (width, height))
+        layout = await self.coordinator.async_get_sky_layout()
+        # the clock is drawn on the pixel grid: where each matrix pixel lies there
+        clock_map = await self.hass.async_add_executor_job(
+            pixel_cell_map, layout, grid, width, height
+        )
         # the SKY shows one input at a time
         if self._stream_session_id is not None or self._renderer is not None:
             await self._async_stop_stream()
@@ -1384,6 +1388,10 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 effect=effect,
                 fps=fps,
                 mask=cells,
+                layout=layout,
+                clock=clock,
+                clock_color=clock_color,
+                clock_map=clock_map,
                 motion=motion,
                 fading_pixels=fading_pixels,
                 output=output,

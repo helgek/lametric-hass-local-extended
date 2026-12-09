@@ -457,3 +457,42 @@ def draw_stream_preview(
             width=2 if extent >= 300 else 1,
         )
     return image
+
+
+def pixel_cell_map(layout: SkyLayout, grid: Grid, width: int, height: int) -> list[int]:
+    """For every pixel of a matrix drawn on ``grid``: its pixel-grid cell.
+
+    The index (``y * width + x`` on ``layout.pixel``) of the cell of the
+    pixel grid that shows at the same spot of the same panel, -1 off the
+    panels. Lets overlays made on the pixel grid (the clock) appear on an
+    sACN matrix where the stream would show them.
+    """
+    from .sacn import panel_labels  # noqa: PLC0415
+
+    source = layout.pixel
+    by_uuid = {panel.uuid: panel for panel in source.panels}
+    labels = panel_labels(grid, width, height, (0, 0)).tobytes()
+    transforms: list[tuple[float, ...] | None] = []
+    for panel in grid.panels:
+        target = by_uuid.get(panel.uuid)
+        transforms.append(
+            None
+            if target is None
+            else _affine(
+                [(float(p.x), float(p.y)) for p in panel.vertexes],
+                [(float(p.x), float(p.y)) for p in target.vertexes],
+            )
+        )
+    result = [-1] * (width * height)
+    for y in range(height):
+        for x in range(width):
+            label = labels[y * width + x]
+            if not label or (affine := transforms[label - 1]) is None:
+                continue
+            a, b, c, d, e, f = affine
+            cx, cy = x + 0.5, y + 0.5
+            px = int(a * cx + b * cy + c)
+            py = int(d * cx + e * cy + f)
+            if 0 <= px < source.width and 0 <= py < source.height:
+                result[y * width + x] = py * source.width + px
+    return result

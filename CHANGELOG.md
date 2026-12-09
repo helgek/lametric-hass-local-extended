@@ -2,6 +2,10 @@
 
 ## 1.0.0b32 (unreleased)
 
+- `start_sacn_effect` takes `clock` and `clock_color` (and
+  `update_stream_renderer` changes them): the clock of the stream on the
+  sACN matrix, at the same spot of the same panels as in the stream.
+
 - sACN: the SKY's address is looked up once and the effect output uses a
   connected socket. An sACN effect reached only about 9 of 30 fps, even a
   plain gradient - likely because each of the 48 packets of a frame was

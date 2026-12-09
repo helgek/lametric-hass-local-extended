@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0b17 (unreleased)
+
+- Effects follow the SKY's panel arrangement: *Level* fills each panel
+  (arrangement panels / columns / canvas), *Text* sits on the widest panel row
+  (Text position / Text size), rain, matrix, fireworks and shooting stars
+  start and end inside the panels and nothing lights between them.
+- New animation *Fire* like a fireplace LED: flames rise from the bottom of
+  every panel stack; Flame colour (orange, red, blue/orange, blue, purple,
+  green), Flame height, Flame intensity, Speed, glow (background) and Sparks.
+  Templates Fireplace, Fireplace (blue/orange), Fireplace (low embers),
+  Blue / Purple / Green fire.
+- SKY Stream device: *Templates overview* (one picture of every template on
+  your panels, with its name) and *Template preview* (short animation of the
+  template chosen in *Preview template*); button *Start preview template*.
+
 ## 1.0.0b16 (unreleased)
 
 - A running stream shows everywhere: sensor *Active app / effect* says

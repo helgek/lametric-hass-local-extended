@@ -84,7 +84,137 @@ def panel_order(grid: Grid) -> list[int]:
     return sorted(range(len(grid.panels)), key=lambda i: (centre(i)[0], centre(i)[1]))
 
 
-class ZonesEffect(SkyEffect):
+class PanelGeometry:
+    """Where the panels lie on the stream canvas (as the SKY stretches it).
+
+    Without a layout the whole canvas counts as one panel. Gives the panels
+    left to right, columns of panels, the area they cover, and for every
+    canvas column the lowest and highest covered pixel - so effects can
+    grow from the bottom of the panels instead of the canvas, and put
+    particles only where light is.
+    """
+
+    def __init__(self, grid: Grid | None, width: int, height: int) -> None:
+        """Project the panels onto the canvas."""
+        self.width, self.height = width, height
+        if grid is None or not grid.panels:
+            polygons = [[(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)]]
+        else:
+            points = [p for panel in grid.panels for p in panel.vertexes]
+            sx = width / max(1, max(p.x for p in points))
+            sy = height / max(1, max(p.y for p in points))
+            polygons = [
+                [(p.x * sx, p.y * sy) for p in grid.panels[i].vertexes]
+                for i in panel_order(grid)
+            ]
+        self.polygons = polygons
+        self.boxes = [
+            (
+                min(x for x, _ in poly),
+                min(y for _, y in poly),
+                max(x for x, _ in poly),
+                max(y for _, y in poly),
+            )
+            for poly in polygons
+        ]
+        self.coverage = Image.new("L", (width, height), 0)
+        self.panel_masks: list[Image.Image] = []
+        draw = ImageDraw.Draw(self.coverage)
+        for poly in polygons:
+            draw.polygon(poly, fill=255)
+            mask = Image.new("L", (width, height), 0)
+            ImageDraw.Draw(mask).polygon(poly, fill=255)
+            self.panel_masks.append(mask)
+        cover = list(self.coverage.getdata())
+        self.row_widths = [
+            sum(1 for x in range(width) if cover[y * width + x]) for y in range(height)
+        ]
+        self.bottom: list[int | None] = []
+        self.top: list[int | None] = []
+        for x in range(width):
+            ys = [y for y in range(height) if cover[y * width + x]]
+            self.bottom.append(max(ys) if ys else None)
+            self.top.append(min(ys) if ys else None)
+        self.covered_x = [x for x in range(width) if self.bottom[x] is not None]
+        # per canvas column: the stretches of light (top, bottom), each panel
+        # stack its own - flames rise from the bottom of every stretch
+        self.runs: list[list[tuple[int, int]]] = []
+        for x in range(width):
+            runs: list[tuple[int, int]] = []
+            start = None
+            for y in range(height + 1):
+                lit = y < height and cover[y * width + x]
+                if lit and start is None:
+                    start = y
+                elif not lit and start is not None:
+                    runs.append((start, y - 1))
+                    start = None
+            self.runs.append(runs)
+        self.points = [
+            (x, y) for x in range(width) for y in range(height) if cover[y * width + x]
+        ] or [(width // 2, height // 2)]
+        self.columns = self._columns()
+
+    def _columns(self) -> list[tuple[float, float, float, float]]:
+        """Panels sharing a vertical band, as boxes (x0, top, x1, bottom)."""
+        widths = sorted(box[2] - box[0] for box in self.boxes)
+        tolerance = max(1.0, widths[len(widths) // 2] / 2)
+        groups: list[list[int]] = []
+        for index in sorted(range(len(self.boxes)), key=self._centre_x):
+            if (
+                groups
+                and abs(self._centre_x(index) - self._centre_x(groups[-1][0]))
+                <= tolerance
+            ):
+                groups[-1].append(index)
+            else:
+                groups.append([index])
+        return [
+            (
+                min(self.boxes[i][0] for i in group),
+                min(self.boxes[i][1] for i in group),
+                max(self.boxes[i][2] for i in group),
+                max(self.boxes[i][3] for i in group),
+            )
+            for group in groups
+        ]
+
+    def _centre_x(self, index: int) -> float:
+        box = self.boxes[index]
+        return (box[0] + box[2]) / 2
+
+    def clip(self, frame: Image.Image, background: Color) -> Image.Image:
+        """Only the panel area of a frame; the rest in the background colour."""
+        return Image.composite(
+            frame, Image.new("RGB", frame.size, background), self.coverage
+        )
+
+
+class _LayoutEffect(SkyEffect):
+    """An effect that follows the panels (the light sets ``grid``)."""
+
+    NEEDS_LAYOUT = True
+
+    @property
+    def grid(self) -> Grid | None:
+        """The panels of the stream's render mode."""
+        return getattr(self, "_grid", None)
+
+    @grid.setter
+    def grid(self, value: Grid | None) -> None:
+        self._grid = value
+        self._geometry: PanelGeometry | None = None
+
+    @property
+    def geometry(self) -> PanelGeometry:
+        """The panels on this canvas (whole canvas without a layout)."""
+        if getattr(self, "_geometry", None) is None:
+            self._geometry = PanelGeometry(self.grid, self.width, self.height)
+        assert self._geometry is not None
+        return self._geometry
+
+
+class ZonesEffect(_LayoutEffect):
     """Every panel in its own colour; ``colors`` are used left to right.
 
     With fewer colours than panels they repeat. New colours fade in over
@@ -100,7 +230,7 @@ class ZonesEffect(SkyEffect):
         if initial:
             if "colors" not in options:
                 raise ValueError("The zones effect requires colors")
-            self.grid: Grid | None = None
+            self.grid = None
             self._map: Image.Image | None = None
             self._order: list[int] = []
             self.transition = 1.0
@@ -167,10 +297,25 @@ class ZonesEffect(SkyEffect):
 # text
 
 
-class TextEffect(SkyEffect):
-    """Text scrolling right to left, with an optional icon in front."""
+class TextEffect(_LayoutEffect):
+    """Text scrolling right to left, with an optional icon in front.
 
-    OPTIONS = frozenset({"text", "colors", "background", "speed", "icon_image"})
+    By default it runs through the widest row of panels (where most light
+    is in one line); ``text_position`` (0 = top, 1 = bottom) and
+    ``text_size`` (share of the canvas height) move and size it.
+    """
+
+    OPTIONS = frozenset(
+        {
+            "text",
+            "colors",
+            "background",
+            "speed",
+            "icon_image",
+            "text_position",
+            "text_size",
+        }
+    )
 
     def configure(self, options: Mapping[str, Any], *, initial: bool) -> None:
         """Store text, colours and speed (canvas widths per second)."""
@@ -181,6 +326,18 @@ class TextEffect(SkyEffect):
             self.speed = 0.25
             self.icon: Image.Image | None = None
             self.started = monotonic()
+            self.text_position: float | None = None  # None: widest row
+            self.text_size = 0.5
+        for key in ("text_position", "text_size"):
+            if key in options:
+                value = options[key]
+                if value is not None:
+                    value = float(value)
+                    if not math.isfinite(value) or not 0 <= value <= 1:
+                        raise ValueError(f"{key} must be between 0 and 1")
+                setattr(self, key, value)
+        if not 0.05 <= self.text_size:
+            self.text_size = 0.05
         if "text" in options:
             self.text = str(options["text"])[:200]
         if "colors" in options:
@@ -220,7 +377,7 @@ class TextEffect(SkyEffect):
             fill=self.color,
             font=font,
         )
-        scale = max(1, round(self.height * 0.7 / height))
+        scale = max(1, round(self.height * self.text_size / height))
         return strip.resize(
             (strip.width * scale, strip.height * scale), Image.Resampling.NEAREST
         )
@@ -231,23 +388,37 @@ class TextEffect(SkyEffect):
         travel = self._strip.width + self.width
         offset = ((now - self.started) * self.speed * self.width) % travel
         x = round(self.width - offset)
-        y = (self.height - self._strip.height) // 2
-        frame.paste(self._strip, (x, y))
+        frame.paste(self._strip, (x, self._row_top()))
         return frame
+
+    def _row_top(self) -> int:
+        """Top of the text: given, or centred on the widest row of panels."""
+        free = max(0, self.height - self._strip.height)
+        if self.text_position is not None:
+            return round(free * self.text_position)
+        widths = self.geometry.row_widths
+        best_y = max(range(self.height), key=lambda y: widths[y])
+        return max(0, min(free, best_y - self._strip.height // 2))
 
 
 # ---------------------------------------------------------------------------
 # level
 
 
-class LevelEffect(SkyEffect):
+LEVEL_MODES = ("columns", "panels", "canvas")
+
+
+class LevelEffect(_LayoutEffect):
     """Equalizer bars around ``level`` (0..1), pulsing with ``bpm``.
 
-    Home Assistant knows the volume, not the sound, so the bars follow the
-    level and a beat rather than the music itself.
+    ``level_mode``: ``panels`` (default) - every panel fills from its own
+    bottom; ``columns`` - one bar per column of panels, from the bottom of
+    its lowest panel to the top of its highest; ``canvas`` - ``bars``
+    even bars over the canvas. Home Assistant knows the volume, not the
+    sound, so the bars follow the level and a beat rather than the music.
     """
 
-    OPTIONS = frozenset({"colors", "background", "level", "bpm", "bars"})
+    OPTIONS = frozenset({"colors", "background", "level", "bpm", "bars", "level_mode"})
 
     def configure(self, options: Mapping[str, Any], *, initial: bool) -> None:
         """Store colours (bottom to top), level, beat and bar count."""
@@ -260,6 +431,11 @@ class LevelEffect(SkyEffect):
             self._heights: list[float] = []
             self._last = monotonic()
             self._rng = random.Random()
+            self.level_mode = "panels"
+        if "level_mode" in options:
+            if options["level_mode"] not in LEVEL_MODES:
+                raise ValueError(f"level_mode must be one of {', '.join(LEVEL_MODES)}")
+            self.level_mode = options["level_mode"]
         if "colors" in options:
             self.colors = _colors(options["colors"])
         if "background" in options:
@@ -276,7 +452,18 @@ class LevelEffect(SkyEffect):
             if not 1 <= bars <= 32:
                 raise ValueError("bars must be between 1 and 32")
             self.bars = bars
-        self._heights = (self._heights + [0.0] * self.bars)[: self.bars]
+
+    def _boxes(self) -> list[tuple[float, float, float, float]]:
+        """The bars as boxes (x0, top, x1, bottom)."""
+        if self.level_mode == "canvas":
+            width = self.width / self.bars
+            return [
+                (i * width + 1, 0, (i + 1) * width - 2, self.height - 1)
+                for i in range(self.bars)
+            ]
+        if self.level_mode == "panels":
+            return list(self.geometry.boxes)
+        return list(self.geometry.columns)
 
     def _color_at(self, share: float) -> Color:
         if len(self.colors) == 1:
@@ -291,7 +478,10 @@ class LevelEffect(SkyEffect):
         self._last = now
         beat = (now * self.bpm / 60) % 1
         pulse = math.exp(-5 * beat)
-        for i in range(self.bars):
+        boxes = self._boxes()
+        if len(self._heights) != len(boxes):
+            self._heights = [0.0] * len(boxes)
+        for i in range(len(boxes)):
             target = (
                 self.level * (0.55 + 0.45 * pulse) * (0.6 + 0.4 * self._rng.random())
             )
@@ -301,17 +491,17 @@ class LevelEffect(SkyEffect):
             )
         frame = Image.new("RGB", (self.width, self.height), self.background)
         draw = ImageDraw.Draw(frame)
-        width = self.width / self.bars
-        for i, height in enumerate(self._heights):
-            top = self.height * (1 - min(1.0, height))
-            steps = max(1, round(self.height - top))
-            for step in range(steps):
-                y = self.height - 1 - step
+        for (x0, top, x1, bottom), height in zip(boxes, self._heights, strict=True):
+            span = max(1.0, bottom - top)
+            steps = round(span * min(1.0, height))
+            for step in range(steps + 1):
+                y = bottom - step
                 draw.line(
-                    [(i * width + 1, y), ((i + 1) * width - 2, y)],
-                    fill=self._color_at(step / max(1, self.height - 1)),
+                    [(x0, y), (x1, y)], fill=self._color_at(min(1.0, step / span))
                 )
-        return frame
+        if self.level_mode == "canvas":
+            return frame
+        return self.geometry.clip(frame, self.background)
 
 
 # ---------------------------------------------------------------------------
@@ -329,8 +519,8 @@ class _Particle:
     kind: str = "spark"
 
 
-class _AnimationEffect(SkyEffect):
-    """Particles over a background, with fading trails."""
+class _AnimationEffect(_LayoutEffect):
+    """Particles over a background, with fading trails, inside the panels."""
 
     OPTIONS = frozenset({"colors", "background", "speed"})
     TRAIL = 0.80  # brightness kept per 1/30 s
@@ -376,7 +566,14 @@ class _AnimationEffect(SkyEffect):
         self.step(dt, now)
         self.draw(ImageDraw.Draw(self._trail), now)
         background = Image.new("RGB", self._trail.size, self.background)
-        return ImageChops.lighter(background, self._trail)
+        return self.geometry.clip(
+            ImageChops.lighter(background, self._trail), self.background
+        )
+
+    def _random_x(self) -> float:
+        """A canvas column with panels."""
+        covered = self.geometry.covered_x
+        return float(self._rng.choice(covered)) if covered else 0.0
 
 
 class FireworksEffect(_AnimationEffect):
@@ -393,13 +590,18 @@ class FireworksEffect(_AnimationEffect):
         self._next -= dt
         if self._next <= 0:
             self._next = self._rng.uniform(0.4, 1.4)
+            x = self._random_x()
+            bottom = self.geometry.bottom[int(x)] or self.height
+            top = self.geometry.top[int(x)] or 0
+            rise = max(4.0, (bottom - top) * self._rng.uniform(0.5, 0.9))
+            life = self._rng.uniform(0.45, 0.75)
             self._particles.append(
                 _Particle(
-                    x=self._rng.uniform(0.15, 0.85) * self.width,
-                    y=self.height,
-                    vx=self._rng.uniform(-3, 3),
-                    vy=-self._rng.uniform(0.9, 1.25) * self.height,
-                    life=self._rng.uniform(0.45, 0.75),
+                    x=x,
+                    y=float(bottom),
+                    vx=self._rng.uniform(-2, 2),
+                    vy=-rise / life,
+                    life=life,
                     color=(255, 230, 180),
                     kind="rocket",
                 )
@@ -410,7 +612,7 @@ class FireworksEffect(_AnimationEffect):
             p.life -= dt
             p.x += p.vx * dt
             p.y += p.vy * dt
-            p.vy += gravity * dt * (0.4 if p.kind == "rocket" else 1.0)
+            p.vy += gravity * dt * (0.0 if p.kind == "rocket" else 1.0)
             if p.kind == "rocket" and p.life <= 0:
                 color = self._rng.choice(self.colors)
                 for _ in range(26):
@@ -447,8 +649,8 @@ class RainEffect(_AnimationEffect):
         for _ in range(self._rng.randint(0, 2) if dt else 0):
             self._particles.append(
                 _Particle(
-                    x=self._rng.uniform(0, self.width),
-                    y=-1,
+                    x=(x := self._random_x()),
+                    y=float((self.geometry.top[int(x)] or 0) - 1),
                     vx=0,
                     vy=self._rng.uniform(0.8, 1.6) * self.height,
                     life=10,
@@ -471,11 +673,11 @@ class MatrixEffect(_AnimationEffect):
 
     def step(self, dt: float, now: float) -> None:
         """Start streams in free columns; move them down."""
-        for x in range(0, self.width, 2):
+        for x in self.geometry.covered_x[::2]:
             if x not in self._columns and self._rng.random() < dt * 0.6:
                 self._columns[x] = _Particle(
                     x,
-                    -1,
+                    float((self.geometry.top[x] or 0) - 1),
                     0,
                     self._rng.uniform(0.5, 1.1) * self.height,
                     10,
@@ -500,14 +702,7 @@ class ShootingStarsEffect(_AnimationEffect):
 
     def setup(self) -> None:
         """A fixed field of stars."""
-        self._stars = [
-            (
-                self._rng.uniform(0, self.width),
-                self._rng.uniform(0, self.height),
-                self._rng.uniform(0, 2 * math.pi),
-            )
-            for _ in range(max(6, self.width * self.height // 90))
-        ]
+        self._stars: list[tuple[float, float, float]] | None = None
         self._next = 1.0
 
     def step(self, dt: float, now: float) -> None:
@@ -536,10 +731,177 @@ class ShootingStarsEffect(_AnimationEffect):
     def draw(self, draw: ImageDraw.ImageDraw, now: float) -> None:
         """Twinkle the stars, draw the shooting stars."""
         base = self.colors[0]
+        if self._stars is None:
+            points = self.geometry.points
+            self._stars = [
+                (*self._rng.choice(points), self._rng.uniform(0, 2 * math.pi))
+                for _ in range(max(6, len(points) // 90))
+            ]
         for x, y, phase in self._stars:
             twinkle = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(now * 1.7 + phase))
             draw.point((x, y), fill=_scaled(base, twinkle * 0.6))
         super().draw(draw, now)
+
+
+# ---------------------------------------------------------------------------
+# fire
+
+
+FIRE_PALETTES: dict[str, list[Color]] = {
+    "orange": [(90, 0, 0), (220, 30, 0), (255, 120, 0), (255, 220, 120)],
+    "red": [(70, 0, 0), (180, 0, 0), (255, 40, 0), (255, 150, 60)],
+    # hottest (the base) last: orange tips, blue base like the fireplace
+    "blue/orange": [(80, 15, 0), (255, 110, 0), (0, 80, 230), (150, 200, 255)],
+    "blue": [(0, 0, 70), (0, 40, 200), (40, 150, 255), (200, 240, 255)],
+    "purple": [(40, 0, 70), (130, 0, 200), (230, 60, 255), (255, 200, 255)],
+    "green": [(0, 50, 0), (0, 160, 20), (120, 255, 40), (230, 255, 180)],
+}
+
+
+class FireEffect(_LayoutEffect):
+    """Flames rising from the bottom of the panels (like a fireplace).
+
+    ``colors``: the flame from its base to its tip (``flame_color`` picks a
+    ready palette as the fireplace has them: orange, red, blue/orange, blue,
+    purple, green); ``flame_height`` and ``intensity`` 0..1; ``speed``
+    (1 = normal); ``background``: the glow behind the flames; ``sparks``
+    0..1: embers flying up.
+    """
+
+    OPTIONS = frozenset(
+        {
+            "colors",
+            "flame_color",
+            "flame_height",
+            "intensity",
+            "speed",
+            "background",
+            "sparks",
+        }
+    )
+    CELL = 2  # canvas pixels per heat cell
+
+    def configure(self, options: Mapping[str, Any], *, initial: bool) -> None:
+        """Store palette, height, intensity, speed, glow and sparks."""
+        if initial:
+            self.colors: list[Color] = list(FIRE_PALETTES["orange"])
+            self.flame_height = 0.6
+            self.intensity = 0.65
+            self.speed = 1.0
+            self.background: Color = (25, 3, 0)
+            self.sparks = 0.3
+            self._rng = random.Random()
+            self._heat: list[list[float]] | None = None
+            self._embers: list[_Particle] = []
+            self._last = monotonic()
+            self._carry = 0.0
+        if "flame_color" in options and options["flame_color"] is not None:
+            name = str(options["flame_color"]).lower()
+            if name not in FIRE_PALETTES:
+                raise ValueError(
+                    f"flame_color must be one of {', '.join(FIRE_PALETTES)}"
+                )
+            self.colors = list(FIRE_PALETTES[name])
+        if "colors" in options:
+            self.colors = _colors(options["colors"])
+        for key in ("flame_height", "intensity", "sparks"):
+            if key in options:
+                value = float(options[key])
+                if not math.isfinite(value) or not 0 <= value <= 1:
+                    raise ValueError(f"{key} must be between 0 and 1")
+                setattr(self, key, value)
+        if "speed" in options:
+            self.speed = _positive(options["speed"], "speed")
+        if "background" in options:
+            self.background = _color(options["background"], "background")
+
+    def _color(self, heat: float) -> Color:
+        """Heat 0..1 to a colour: dark, then the palette base to tip."""
+        if heat <= 0.02:
+            return BLACK
+        stops = [BLACK, *self.colors]
+        position = min(1.0, heat) * (len(stops) - 1)
+        index = min(int(position), len(stops) - 2)
+        return _mix(stops[index], stops[index + 1], position - index)
+
+    def _step(self) -> None:
+        """One step of the flames (cool, rise, ignite) per heat column."""
+        assert self._heat is not None
+        for column in self._heat:
+            rows = len(column)
+            # flame_height: the share of its stretch a flame reaches
+            cooling = (0.9 + (1 - self.flame_height) * 2.6) / rows
+            for y in range(rows):
+                column[y] = max(0.0, column[y] - self._rng.random() * cooling)
+            for y in range(rows - 1, 1, -1):
+                column[y] = (column[y - 1] + 2 * column[y - 2]) / 3
+            if self._rng.random() < self.intensity:
+                y = self._rng.randint(0, min(1, rows - 1))
+                column[y] = min(1.0, column[y] + self._rng.uniform(0.6, 1.0))
+
+    def render(self, now: float) -> Image.Image:
+        """Advance the flames and draw them from each column's panel bottom."""
+        geometry = self.geometry
+        cell = self.CELL
+        if self._heat is None:
+            # one heat column per stretch of light, as tall as the stretch
+            self._sources = [
+                (x, top, bottom)
+                for x in range(0, self.width, cell)
+                for top, bottom in geometry.runs[x]
+                if bottom - top >= 1
+            ]
+            self._heat = [
+                [0.0] * max(2, math.ceil((bottom - top + 1) / cell))
+                for _x, top, bottom in self._sources
+            ]
+        dt = max(0.0, min(0.2, now - self._last))
+        self._last = now
+        self._carry += dt * 30 * self.speed
+        steps = int(self._carry)
+        self._carry -= steps
+        for _ in range(min(steps, 6)):
+            self._step()
+        frame = Image.new("RGB", (self.width, self.height), self.background)
+        draw = ImageDraw.Draw(frame)
+        for (x, top, bottom), column in zip(self._sources, self._heat, strict=True):
+            for cy, heat in enumerate(column):
+                if heat <= 0.02:
+                    continue
+                y = bottom - cy * cell
+                if y < top:
+                    break
+                draw.rectangle(
+                    [x, max(top, y - cell + 1), x + cell - 1, y],
+                    fill=self._color(heat),
+                )
+        self._move_embers(dt, draw)
+        return geometry.clip(frame, self.background)
+
+    def _move_embers(self, dt: float, draw: ImageDraw.ImageDraw) -> None:
+        """Embers flying up from the flames, glowing out."""
+        if self._rng.random() < self.sparks * dt * 8 and self.geometry.covered_x:
+            x = float(self._rng.choice(self.geometry.covered_x))
+            bottom = self.geometry.bottom[int(x)] or self.height
+            self._embers.append(
+                _Particle(
+                    x,
+                    bottom - self.height * self.flame_height * 0.5,
+                    self._rng.uniform(-3, 3),
+                    -self._rng.uniform(0.3, 0.7) * self.height,
+                    self._rng.uniform(0.6, 1.4),
+                    self.colors[-1],
+                )
+            )
+        alive = []
+        for p in self._embers:
+            p.life -= dt * self.speed
+            p.x += p.vx * dt * self.speed
+            p.y += p.vy * dt * self.speed
+            if p.life > 0 and p.y > 0:
+                draw.point((p.x, p.y), fill=_scaled(p.color, min(1.0, p.life)))
+                alive.append(p)
+        self._embers = alive
 
 
 PIXEL_EFFECTS: dict[str, type[SkyEffect]] = {
@@ -550,4 +912,5 @@ PIXEL_EFFECTS: dict[str, type[SkyEffect]] = {
     "rain": RainEffect,
     "matrix": MatrixEffect,
     "shooting_stars": ShootingStarsEffect,
+    "fire": FireEffect,
 }

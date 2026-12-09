@@ -343,6 +343,21 @@ def render_stream_preview(
     height: int,
     triangle: bool = True,
 ) -> bytes:
+    """Draw a streamed frame on the SKY's panels, as a PNG."""
+    image = draw_stream_preview(layout, rgb, width, height, triangle)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def draw_stream_preview(
+    layout: SkyLayout,
+    rgb: bytes | None,
+    width: int,
+    height: int,
+    triangle: bool = True,
+    extent: int = 608,
+) -> Image.Image:
     """Draw a streamed frame on the SKY's panels, as a PNG.
 
     The frame is stretched over the layout as the SKY does with "scale"
@@ -354,8 +369,8 @@ def render_stream_preview(
     max_y = max(point.y for panel in grid.panels for point in panel.vertexes)
     if max_x <= 0 or max_y <= 0:
         raise ValueError("Layout has no drawable area")
-    padding = 16
-    scale = 608 / max(max_x, max_y)
+    padding = max(4, extent // 38)
+    scale = extent / max(max_x, max_y)
     inner = (max(1, math.ceil(max_x * scale)), max(1, math.ceil(max_y * scale)))
     size = (inner[0] + 2 * padding, inner[1] + 2 * padding)
     image = Image.new("RGBA", size)
@@ -379,8 +394,6 @@ def render_stream_preview(
         outline.polygon(
             [(x + padding, y + padding) for x, y in polygon],
             outline=(70, 70, 70, 255),
-            width=2,
+            width=2 if extent >= 300 else 1,
         )
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    return buffer.getvalue()
+    return image

@@ -166,6 +166,9 @@
             },
             "stream_reset": {
                 "name": "Reset template"
+            },
+            "stream_start_preview": {
+                "name": "Start preview template"
             }
         },
         "image": {
@@ -177,6 +180,12 @@
             },
             "stream_preview_sky": {
                 "name": "Stream preview"
+            },
+            "stream_templates_overview": {
+                "name": "Templates overview"
+            },
+            "stream_template_preview": {
+                "name": "Template preview"
             }
         },
         "light": {
@@ -217,6 +226,21 @@
             },
             "stream_icon": {
                 "name": "Icon"
+            },
+            "stream_flame_height": {
+                "name": "Flame height"
+            },
+            "stream_intensity": {
+                "name": "Flame intensity"
+            },
+            "stream_sparks": {
+                "name": "Sparks"
+            },
+            "stream_text_position": {
+                "name": "Text position"
+            },
+            "stream_text_size": {
+                "name": "Text size"
             }
         },
         "select": {
@@ -263,6 +287,15 @@
             },
             "stream_music_player": {
                 "name": "Music player"
+            },
+            "stream_preview_template": {
+                "name": "Preview template"
+            },
+            "stream_level_mode": {
+                "name": "Level arrangement"
+            },
+            "stream_flame_color": {
+                "name": "Flame colour"
             }
         },
         "sensor": {

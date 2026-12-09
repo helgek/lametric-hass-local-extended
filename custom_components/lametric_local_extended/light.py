@@ -336,6 +336,17 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional("level"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
     vol.Optional("bpm"): vol.All(vol.Coerce(float), vol.Range(min=20, max=300)),
     vol.Optional("bars"): vol.All(vol.Coerce(int), vol.Range(min=1, max=32)),
+    vol.Optional("level_mode"): vol.In(["columns", "panels", "canvas"]),
+    vol.Optional("text_position"): vol.Any(
+        None, vol.All(vol.Coerce(float), vol.Range(min=0, max=1))
+    ),
+    vol.Optional("text_size"): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=1)),
+    vol.Optional("flame_color"): vol.In(
+        ["orange", "red", "blue/orange", "blue", "purple", "green"]
+    ),
+    vol.Optional("flame_height"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    vol.Optional("intensity"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    vol.Optional("sparks"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
 }
 START_RENDERER_SCHEMA = vol.Schema(
     {vol.Required(CONF_STREAM_EFFECT): vol.In(list(EFFECTS)), **RENDERER_OPTIONS}

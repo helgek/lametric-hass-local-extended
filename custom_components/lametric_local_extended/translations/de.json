@@ -166,6 +166,9 @@
             },
             "stream_reset": {
                 "name": "Vorlage zurücksetzen"
+            },
+            "stream_start_preview": {
+                "name": "Vorschau-Vorlage starten"
             }
         },
         "image": {
@@ -177,6 +180,12 @@
             },
             "stream_preview_sky": {
                 "name": "Stream-Vorschau"
+            },
+            "stream_templates_overview": {
+                "name": "Vorlagen-Übersicht"
+            },
+            "stream_template_preview": {
+                "name": "Vorlagen-Vorschau"
             }
         },
         "light": {
@@ -217,6 +226,21 @@
             },
             "stream_icon": {
                 "name": "Symbol"
+            },
+            "stream_flame_height": {
+                "name": "Flammenhöhe"
+            },
+            "stream_intensity": {
+                "name": "Flammenstärke"
+            },
+            "stream_sparks": {
+                "name": "Funken"
+            },
+            "stream_text_position": {
+                "name": "Textposition"
+            },
+            "stream_text_size": {
+                "name": "Textgröße"
             }
         },
         "select": {
@@ -254,6 +278,15 @@
             },
             "stream_music_player": {
                 "name": "Musik-Player"
+            },
+            "stream_preview_template": {
+                "name": "Vorschau-Vorlage"
+            },
+            "stream_level_mode": {
+                "name": "Pegel-Anordnung"
+            },
+            "stream_flame_color": {
+                "name": "Flammenfarbe"
             }
         },
         "sensor": {

@@ -399,6 +399,9 @@ def stream_selects(
         StreamTemplateSelect(hass, coordinator),
         StreamClockColorSelect(hass, coordinator),
         StreamMusicPlayerSelect(hass, coordinator),
+        StreamLevelModeSelect(hass, coordinator),
+        StreamFlameColorSelect(hass, coordinator),
+        StreamPreviewSelect(hass, coordinator),
     ]
 
 
@@ -425,6 +428,11 @@ def stream_numbers(
         StreamLevelNumber(hass, coordinator),
         StreamBeatNumber(hass, coordinator),
         StreamIconNumber(hass, coordinator),
+        StreamFlameHeightNumber(hass, coordinator),
+        StreamIntensityNumber(hass, coordinator),
+        StreamSparksNumber(hass, coordinator),
+        StreamTextPositionNumber(hass, coordinator),
+        StreamTextSizeNumber(hass, coordinator),
     ]
 
 
@@ -805,4 +813,189 @@ def stream_buttons(
         StreamStartButton(hass, coordinator),
         StreamStopButton(hass, coordinator),
         StreamResetButton(hass, coordinator),
+        StreamStartPreviewButton(hass, coordinator),
     ]
+
+
+# ---------------------------------------------------------------------------
+# layout and fire options
+
+
+class _OptionSelect(_LiveControl, SelectEntity):
+    """A choice option of the running effect."""
+
+    _option = ""
+    _default = ""
+
+    @property
+    def available(self) -> bool:
+        """For effects with this option."""
+        return super().available and self._effect_takes(self._option)
+
+    @property
+    def current_option(self) -> str | None:
+        """The choice."""
+        return str(self._options.get(self._option) or self._default)
+
+    async def async_select_option(self, option: str) -> None:
+        """Change it."""
+        await self._update(**{self._option: option})
+
+
+class StreamLevelModeSelect(_OptionSelect):
+    """How the Level bars follow the panels."""
+
+    _key = "level_mode"
+    _option = "level_mode"
+    _default = "panels"
+    _attr_icon = "mdi:view-column"
+    _attr_options = ["panels", "columns", "canvas"]
+
+
+class StreamFlameColorSelect(_OptionSelect):
+    """Ready flame colours (as the fireplace has them)."""
+
+    _key = "flame_color"
+    _option = "flame_color"
+    _default = "orange"
+    _attr_icon = "mdi:fire"
+    _attr_options = ["orange", "red", "blue/orange", "blue", "purple", "green"]
+
+    async def async_select_option(self, option: str) -> None:
+        """Use the palette (own colours are replaced)."""
+        template = self.coordinator.stream_template
+        custom = self.coordinator.stream_custom.get(template or "", {})
+        custom.pop("colors", None)
+        await self._update(flame_color=option)
+
+
+class StreamFlameHeightNumber(_OptionNumber):
+    """How high the flames reach (share of each panel stack)."""
+
+    _key = "flame_height"
+    _option = "flame_height"
+    _default = 0.6
+    _scale = 100
+    _attr_icon = "mdi:arrow-expand-up"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+class StreamIntensityNumber(_OptionNumber):
+    """How lively the flames are."""
+
+    _key = "intensity"
+    _option = "intensity"
+    _default = 0.65
+    _scale = 100
+    _attr_icon = "mdi:fire-circle"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+class StreamSparksNumber(_OptionNumber):
+    """Embers flying up."""
+
+    _key = "sparks"
+    _option = "sparks"
+    _default = 0.3
+    _scale = 100
+    _attr_icon = "mdi:creation"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+class StreamTextPositionNumber(_OptionNumber):
+    """Height of the text (0 = top, 100 = bottom; -1 = the widest panel row)."""
+
+    _key = "text_position"
+    _option = "text_position"
+    _scale = 100
+    _attr_icon = "mdi:format-vertical-align-center"
+    _attr_native_min_value = -1
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+    @property
+    def native_value(self) -> float | None:
+        """-1 while the text follows the widest row of panels."""
+        value = self._options.get("text_position")
+        return -1 if value is None else float(value) * 100
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Place the text (below 0: the widest row)."""
+        await self._update(text_position=None if value < 0 else value / 100)
+
+
+class StreamTextSizeNumber(_OptionNumber):
+    """Size of the text (share of the canvas height)."""
+
+    _key = "text_size"
+    _option = "text_size"
+    _default = 0.5
+    _scale = 100
+    _attr_icon = "mdi:format-size"
+    _attr_native_min_value = 5
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+# ---------------------------------------------------------------------------
+# previews (as the apps' style overview / preview)
+
+
+class StreamPreviewSelect(StreamEntity, SelectEntity):
+    """The template shown in the template preview (nothing is streamed)."""
+
+    _key = "preview_template"
+    _attr_icon = "mdi:eye-outline"
+    _attr_options = list(TEMPLATES)
+
+    @property
+    def current_option(self) -> str | None:
+        """The template to preview."""
+        chosen = stream_settings(self.coordinator).get("preview_template")
+        return chosen if chosen in TEMPLATES else DEFAULT_TEMPLATE
+
+    async def async_select_option(self, option: str) -> None:
+        """Preview another template."""
+        stream_settings(self.coordinator)["preview_template"] = option
+        self.coordinator.save_stream_custom()
+        self.coordinator.async_update_listeners()
+
+
+class StreamStartPreviewButton(StreamEntity, ButtonEntity):
+    """Start the template shown in the preview."""
+
+    _key = "start_preview"
+    _attr_icon = "mdi:play-box-outline"
+
+    async def async_press(self) -> None:
+        """Stream the previewed template."""
+        chosen = stream_settings(self.coordinator).get("preview_template")
+        await self._light.async_start_template(
+            chosen if chosen in TEMPLATES else DEFAULT_TEMPLATE
+        )
+
+
+def template_options(coordinator: LaMetricCoordinator, name: str) -> dict[str, Any]:
+    """A template with the changes made to it."""
+    return {**TEMPLATES[name], **coordinator.stream_custom.get(name, {})}
+
+
+def preview_canvas(coordinator: LaMetricCoordinator) -> tuple[int, int]:
+    """The stream canvas (triangle mode), a typical one until it is known."""
+    stream = getattr(coordinator, "stream_state", None)
+    try:
+        size = stream.canvas.triangle.size  # type: ignore[union-attr]
+        return int(size.width) * 2, int(size.height) * 2
+    except AttributeError:
+        return 90, 44

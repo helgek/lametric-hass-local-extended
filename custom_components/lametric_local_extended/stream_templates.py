@@ -14,7 +14,7 @@ from typing import Any, Final
 
 TEMPLATE_OFF: Final = "Off"
 
-_DEEP_BLUE = [(5, 8, 40), (20, 10, 60), (5, 25, 70)]
+_DEEP_BLUE = [(10, 16, 70), (35, 18, 95), (10, 40, 110)]
 
 TEMPLATES: Final[dict[str, dict[str, Any]]] = {
     # ---- calm ----------------------------------------------------------
@@ -23,7 +23,7 @@ TEMPLATES: Final[dict[str, dict[str, Any]]] = {
         "colors": _DEEP_BLUE,
         "gradient_angle": 90,
         "transition": 3,
-        "fading_pixels": {"fade_speed": 0.008, "pixel_base": 0.08},
+        "fading_pixels": {"fade_speed": 0.008, "pixel_base": 0.25},
     },
     "Starry sky with clock": {
         "effect": "gradient",
@@ -224,6 +224,24 @@ TEMPLATES: Final[dict[str, dict[str, Any]]] = {
         "transition": 3,
         "fading_pixels": {"fade_speed": 0.006, "pixel_base": 0.5},
     },
+    # ---- fire --------------------------------------------------------------
+    "Fireplace": {"effect": "fire", "flame_color": "orange"},
+    "Fireplace (blue/orange)": {"effect": "fire", "flame_color": "blue/orange"},
+    "Fireplace (low embers)": {
+        "effect": "fire",
+        "flame_color": "red",
+        "flame_height": 0.3,
+        "intensity": 0.5,
+        "speed": 0.6,
+        "sparks": 0.15,
+    },
+    "Blue fire": {"effect": "fire", "flame_color": "blue", "background": (0, 2, 20)},
+    "Purple fire": {
+        "effect": "fire",
+        "flame_color": "purple",
+        "background": (10, 0, 20),
+    },
+    "Green fire": {"effect": "fire", "flame_color": "green", "background": (0, 10, 0)},
     # ---- animations and pixel effects ------------------------------------
     "Fireworks": {
         "effect": "fireworks",

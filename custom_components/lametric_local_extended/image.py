@@ -4,6 +4,7 @@ style previews."""
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -27,7 +28,15 @@ from .effect_entities import (
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .sky_layout import SkyLayout
 from .sky_mask import render_preview, render_stream_preview
-from .stream_device import stream_device_info
+from .stream_device import (
+    DEFAULT_TEMPLATE,
+    preview_canvas,
+    stream_device_info,
+    stream_settings,
+    template_options,
+)
+from .stream_preview import render_template_gif, render_templates_overview
+from .stream_templates import TEMPLATES
 
 
 async def async_setup_entry(
@@ -40,13 +49,15 @@ async def async_setup_entry(
     unique_id = f"{coordinator.data.serial_number}-sky_preview"
     stream_id = f"{coordinator.data.serial_number}-stream_preview"
     sky_stream_id = f"{coordinator.data.serial_number}-stream_preview_sky"
+    overview_id = f"{coordinator.data.serial_number}-stream_templates_overview"
+    gif_id = f"{coordinator.data.serial_number}-stream_template_preview"
     is_sky = coordinator.data.model == DeviceModels.SKY
     async_cleanup_stale_entities(
         hass,
         config_entry,
         Platform.IMAGE,
-        {unique_id, stream_id, sky_stream_id} if is_sky else set(),
-        {unique_id, stream_id, sky_stream_id},
+        {unique_id, stream_id, sky_stream_id, overview_id, gif_id} if is_sky else set(),
+        {unique_id, stream_id, sky_stream_id, overview_id, gif_id},
     )
     if is_sky:
         async_add_entities(
@@ -55,6 +66,8 @@ async def async_setup_entry(
                 LaMetricStreamPreview(hass, coordinator),
                 # the same picture on the SKY itself
                 LaMetricStreamPreview(hass, coordinator, on_sky=True),
+                StreamTemplatesOverview(hass, coordinator),
+                StreamTemplatePreview(hass, coordinator),
             ]
         )
     app_settings = coordinator.app_settings
@@ -289,3 +302,114 @@ class LaMetricStreamPreview(LaMetricEntity, ImageEntity):
         self._image = picture
         self._attr_image_last_updated = dt_util.utcnow()
         self.async_write_ha_state()
+
+
+class _TemplatePicture(LaMetricEntity, ImageEntity):
+    """A picture of stream templates, drawn again when what it shows changes."""
+
+    _kind = ""
+
+    def __init__(self, hass: HomeAssistant, coordinator: LaMetricCoordinator) -> None:
+        """On the stream device; nothing until the layout is known."""
+        LaMetricEntity.__init__(self, coordinator)
+        ImageEntity.__init__(self, hass)
+        self._attr_unique_id = f"{coordinator.data.serial_number}-{self._kind}"
+        self._attr_translation_key = self._kind
+        self._attr_device_info = stream_device_info(hass, coordinator)
+        self._image: bytes | None = None
+        self._drawn_key: str | None = None
+        self._busy = False
+
+    @property
+    def available(self) -> bool:
+        """Available once drawn."""
+        return super().available and self._image is not None
+
+    async def async_image(self) -> bytes | None:
+        """The picture drawn last."""
+        return self._image
+
+    async def async_added_to_hass(self) -> None:
+        """Draw it first."""
+        await super().async_added_to_hass()
+        self.hass.async_create_task(self._async_draw(), "lametric stream previews")
+
+    def _handle_coordinator_update(self) -> None:
+        super()._handle_coordinator_update()
+        if self._key() != self._drawn_key and not self._busy:
+            self.hass.async_create_task(self._async_draw(), "lametric stream previews")
+
+    def _key(self) -> str:
+        raise NotImplementedError
+
+    def _draw(self, layout: SkyLayout, width: int, height: int) -> bytes:
+        raise NotImplementedError
+
+    async def _async_draw(self) -> None:
+        if self._busy:
+            return
+        key = self._key()
+        if key == self._drawn_key:
+            return
+        self._busy = True
+        try:
+            layout = await self.coordinator.async_get_sky_layout()
+            width, height = preview_canvas(self.coordinator)
+            picture = await self.hass.async_add_executor_job(
+                self._draw, layout, width, height
+            )
+        except (HomeAssistantError, LaMetricApiError, ValueError) as error:
+            LOGGER.debug("Stream template picture not drawn: %s", error)
+            return
+        finally:
+            self._busy = False
+        self._drawn_key = key
+        self._image = picture
+        self._attr_image_last_updated = dt_util.utcnow()
+        self.async_write_ha_state()
+
+
+class StreamTemplatesOverview(_TemplatePicture):
+    """One frame of every stream template on the SKY's panels, with its name."""
+
+    _kind = "stream_templates_overview"
+    _attr_content_type = "image/png"
+
+    def _key(self) -> str:
+        custom = {
+            k: v for k, v in self.coordinator.stream_custom.items() if k in TEMPLATES
+        }
+        return json.dumps(custom, sort_keys=True, default=str)
+
+    def _draw(self, layout: SkyLayout, width: int, height: int) -> bytes:
+        templates = {
+            name: template_options(self.coordinator, name) for name in TEMPLATES
+        }
+        return render_templates_overview(templates, layout, width, height)
+
+
+class StreamTemplatePreview(_TemplatePicture):
+    """A short animation of the template chosen in Preview template."""
+
+    _kind = "stream_template_preview"
+    _attr_content_type = "image/gif"
+
+    def _name(self) -> str:
+        chosen = stream_settings(self.coordinator).get("preview_template")
+        return chosen if chosen in TEMPLATES else DEFAULT_TEMPLATE
+
+    def _key(self) -> str:
+        name = self._name()
+        return name + json.dumps(
+            self.coordinator.stream_custom.get(name, {}), sort_keys=True, default=str
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The template shown."""
+        return {"template": self._name()}
+
+    def _draw(self, layout: SkyLayout, width: int, height: int) -> bytes:
+        return render_template_gif(
+            template_options(self.coordinator, self._name()), layout, width, height
+        )

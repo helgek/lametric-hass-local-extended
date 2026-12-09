@@ -114,3 +114,47 @@ def test_every_template_starts(name: str) -> None:
         effect.grid = GRID
     with patch("custom_components.lametric_local_extended.sky_pixels.monotonic"):
         assert effect.render(1.0).size == (W, H)
+
+
+def test_level_follows_the_panels() -> None:
+    effect = LevelEffect(W, H, {"level": 1.0, "bpm": 60})
+    effect.grid = GRID
+    frame = effect.render(10.0)
+    assert frame.getpixel((W // 2, 1)) == (0, 0, 0)  # between the panels: dark
+    assert _lit(frame) > 0
+    effect.update({"level_mode": "canvas"})
+    assert _lit(effect.render(10.0)) > 0
+    with pytest.raises(ValueError):
+        effect.update({"level_mode": "nope"})
+
+
+def test_fire_rises_inside_the_panels() -> None:
+    effect = EFFECTS["fire"](W, H, {"flame_color": "blue/orange", "sparks": 1})
+    effect.grid = GRID
+    frame = None
+    for step in range(60):
+        frame = effect.render(100 + step / 30)
+    assert frame is not None and _lit(frame) > 0
+    assert frame.getpixel((W // 2, 1)) == effect.background
+    with pytest.raises(ValueError):
+        effect.update({"flame_color": "pink"})
+
+
+def test_template_previews() -> None:
+    from custom_components.lametric_local_extended.sky_layout import SkyLayout
+    from custom_components.lametric_local_extended.stream_preview import (
+        render_template_gif,
+        render_templates_overview,
+    )
+
+    layout = SkyLayout(GRID, GRID, None)
+    png = render_templates_overview(
+        {name: TEMPLATES[name] for name in ("Fireplace", "Level", "Sunset")},
+        layout,
+        W,
+        H,
+    )
+    assert png.startswith(b"\x89PNG")
+    gif = render_template_gif(TEMPLATES["Fireworks"], layout, W, H, seconds=1)
+    picture = Image.open(io.BytesIO(gif))
+    assert picture.format == "GIF" and picture.n_frames >= 2

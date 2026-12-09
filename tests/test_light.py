@@ -71,6 +71,7 @@ def _build_sky_coordinator() -> MagicMock:
     coordinator.stream_active = False
     coordinator.device.stop_stream = AsyncMock()
     coordinator.async_set_stream_active = AsyncMock()
+    coordinator.async_leave_dmx = AsyncMock()
     coordinator.async_refresh_stream_state = AsyncMock()
     coordinator.selected_mask_id = None
     coordinator.last_update_success = True
@@ -521,7 +522,8 @@ def test_start_stream_with_renderer_runs_and_stop_stream_stops_it() -> None:
         assert not [key for key in attributes if "fps" in key]
         coordinator.async_set_stream_active.assert_awaited_once_with(True)
         # Polling is paused before the stream starts and no poll runs after it.
-        assert coordinator.method_calls[0] == call.async_set_stream_active(True)
+        assert coordinator.method_calls[0] == call.async_leave_dmx()
+        assert coordinator.method_calls[1] == call.async_set_stream_active(True)
         coordinator.async_request_refresh.assert_not_awaited()
 
         renderer.return_value.async_stop = AsyncMock()

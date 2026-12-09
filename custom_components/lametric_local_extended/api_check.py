@@ -216,11 +216,12 @@ async def _check_action(parent: LaMetricCoordinator) -> Check:
         package, widget = split_ref(ref)
         action = app_settings.flag_action(package, key)
         check.title += f" - {app_settings.titles.get(package, package)} ({package})"
-        answer = await _step(
-            check,
-            f'PUT …/invoke_action {{"action_id": "{action}", "params": null}}',
-            app_settings.api.invoke_action(package, widget, action),
-        )
+        async with app_settings.display_kept():
+            answer = await _step(
+                check,
+                f'PUT …/invoke_action {{"action_id": "{action}", "params": null}}',
+                app_settings.api.invoke_action(package, widget, action),
+            )
         # the flags come under "data" ({"action_response": 0, "data": {...}})
         body = answer.get("data", answer) if isinstance(answer, dict) else None
         flags = body.get("flags") if isinstance(body, dict) else None

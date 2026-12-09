@@ -383,6 +383,8 @@ async def _async_setup_app_settings(
         coordinator.data.display.on if coordinator.data is not None else None
     )
     app_settings.visible_ref = coordinator.visible_ref
+    app_settings.read_visible = coordinator.async_read_visible_ref
+    app_settings.show_ref = coordinator.async_show_ref
     app_settings.streaming = lambda: coordinator.streaming
     app_settings.on_login_rejected = lambda: _async_drop_portal_login(
         hass, config_entry

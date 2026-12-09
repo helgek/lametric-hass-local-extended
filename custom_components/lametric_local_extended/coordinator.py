@@ -722,6 +722,20 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                     return f"{app.id}|{widget_id}"
         return None
 
+    async def async_read_visible_ref(self) -> str | None:
+        """Read which effect is on screen now (not from the last poll)."""
+        if self.streaming:
+            return None
+        self.apps = await self.device.installed_apps
+        return self.visible_ref()
+
+    async def async_show_ref(self, ref: str) -> None:
+        """Bring an effect ('package|widget') back to the screen."""
+        if self.streaming:
+            return
+        app_id, _, widget_id = ref.partition("|")
+        await self.device.activate_widget(app_id=app_id, widget_id=widget_id)
+
     def is_widget_visible(self, app_id: str, widget_id: str) -> bool | None:
         """Return whether a widget is on the display; None if it is unknown."""
         app = self.apps.get(app_id)

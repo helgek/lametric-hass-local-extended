@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -69,6 +70,7 @@ async def test_api_check_report(hass: HomeAssistant, tmp_path: Path) -> None:
         ),
         flag_action=lambda package, key: "settings.flags",
         titles={},
+        display_kept=contextlib.nullcontext,
     )
     device = _Device()
     parent = SimpleNamespace(

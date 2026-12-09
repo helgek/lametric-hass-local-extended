@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.0.0b13 (unreleased)
+## 1.0.0b14 (unreleased)
+
+- The SKY no longer switches to Flags of the World on a start of Home
+  Assistant: asking an app for its flag list brings it to the screen, so
+  - the flag list is kept (asked again only after an app update), and
+  - after asking an app (flag list, settings page, API check) the effect
+    that was on screen before is shown again.
+
+## 1.0.0b13
 
 - New device **SKY Stream** (below the SKY): select **Template** (31
   ready-made streams: Starry sky, Breathing (4-7-8), Focus, Break, Night,

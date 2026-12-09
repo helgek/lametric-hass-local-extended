@@ -8,7 +8,8 @@ import hashlib
 import json
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -19,6 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+from lametric import LaMetricApiError
 
 from .const import (
     APP_SETTINGS_REFRESH_INTERVAL,
@@ -62,6 +64,15 @@ SWITCHED_OFF_STORE = f"{DOMAIN}.switched_off_colors"
 # Every poll reads only the visible effect; all selected effects are read
 # again at least this often
 FULL_REFRESH_SECONDS = 300
+
+# errors while reading / showing the effect on screen (best effort)
+_DISPLAY_ERRORS = (
+    HomeAssistantError,
+    LaMetricApiError,
+    LaMetricPrivateApiError,
+    OSError,
+    TimeoutError,
+)
 
 
 def default_dmx_config(
@@ -259,6 +270,10 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         self.icon_searches: dict[str, Any] = {}
         # Ref of the effect on screen (the only one read on most polls)
         self.visible_ref: Callable[[], str | None] | None = None
+        # Asking an app (invoke_action) brings it to the screen: the effect on
+        # screen is read before and shown again afterwards
+        self.read_visible: Callable[[], Awaitable[str | None]] | None = None
+        self.show_ref: Callable[[str], Awaitable[None]] | None = None
         # Widgets changed while not on screen: some apps (Clock) only take
         # changes while shown, so these are written again once shown
         self.changed_hidden: set[str] = set()
@@ -343,6 +358,12 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         stored = await self._store.async_load()
         self.analyses = _unpack_presets(stored or {})
         self.migrations = set((stored or {}).get("migrations") or [])
+        # flag lists read before (asking the app again would show it)
+        self.flags = {
+            package: flags
+            for package, flags in ((stored or {}).get("flags") or {}).items()
+            if isinstance(flags, list) and flags
+        }
         for package, entry in self.analyses.items():
             self._use_analysis(package, entry)
         colors = await self._colors_store.async_load()
@@ -506,6 +527,7 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         }
         self.analyses[package] = entry
         self._use_analysis(package, entry)
+        self.flags.pop(package, None)  # read again for the (updated) app
         await self._async_save_store()
         return entry
 
@@ -569,9 +591,10 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             if widget is None:
                 break
             try:
-                data[f"action:{name}"] = await self.api.invoke_action(
-                    package, widget, name
-                )
+                async with self.display_kept():
+                    data[f"action:{name}"] = await self.api.invoke_action(
+                        package, widget, name
+                    )
             except LaMetricPrivateApiError as error:
                 LOGGER.debug("No answer for %s of %s: %s", name, package, error)
         return data
@@ -655,9 +678,10 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
                 if kind != "action":
                     continue
                 try:
-                    answers[source] = await self.api.invoke_action(
-                        package, widget, name
-                    )
+                    async with self.display_kept():
+                        answers[source] = await self.api.invoke_action(
+                            package, widget, name
+                        )
                 except LaMetricPrivateApiError as error:
                     LOGGER.debug("No answer for %s of %s: %s", name, ref, error)
             if answers:
@@ -686,7 +710,11 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
 
     async def _async_save_store(self) -> None:
         await self._store.async_save(
-            {**_pack_presets(self.analyses), "migrations": sorted(self.migrations)}
+            {
+                **_pack_presets(self.analyses),
+                "migrations": sorted(self.migrations),
+                "flags": {p: f for p, f in self.flags.items() if f},
+            }
         )
 
     def remember_switched_off(self, key: tuple[str, str, int], value: Any) -> None:
@@ -917,11 +945,38 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         LOGGER.debug("Applied settings of %s again now that it is shown", ref)
         self.async_set_updated_data({**(self.data or {}), ref: written})
 
+    @asynccontextmanager
+    async def display_kept(self) -> AsyncIterator[None]:
+        """Show the effect that was on screen again after asking an app.
+
+        The SKY brings an app to the screen when one of its actions is
+        invoked (Flags of the World's flag list): what was shown before is
+        activated again.
+        """
+        before: str | None = None
+        if self.read_visible is not None:
+            try:
+                before = await self.read_visible()
+            except _DISPLAY_ERRORS as error:
+                LOGGER.debug("Effect on screen not read: %s", error)
+        try:
+            yield
+        finally:
+            if before is not None and self.read_visible and self.show_ref:
+                try:
+                    await asyncio.sleep(0.5)
+                    if await self.read_visible() != before:
+                        await self.show_ref(before)
+                        LOGGER.debug("Showed %s again after asking an app", before)
+                except _DISPLAY_ERRORS as error:
+                    LOGGER.debug("Effect %s not shown again: %s", before, error)
+
     async def _async_load_flags(self, package: str, widget: str, key: str) -> None:
         """Ask the app for its flag list (with the action its page calls)."""
         action = self.flag_action(package, key)
         try:
-            result = await self.api.invoke_action(package, widget, action)
+            async with self.display_kept():
+                result = await self.api.invoke_action(package, widget, action)
         except LaMetricPrivateApiError as error:
             LOGGER.debug("Could not read the flag list of %s: %s", package, error)
             self.flags[package] = []  # not asked again until the next start
@@ -942,6 +997,7 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             ]
             if found:
                 self.flags[package] = found
+                await self._async_save_store()
                 return
         self.flags[package] = []
 

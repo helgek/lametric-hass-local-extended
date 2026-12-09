@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0b24 (unreleased)
+
+- sACN output: with sACN on in mode Matrix (e.g. 110 x 74 on the triangle
+  grid, every LED cell addressable) the SKY light can now feed the matrix
+  itself: `send_sacn_frame` (one RGB frame, row by row),
+  `sacn_test_pattern` (panels, white, checker, gradient, off) and
+  `stop_sacn`. Frames are laid out on the configured pixel groups /
+  universes, sent as E1.31 by UDP unicast to the SKY and repeated every
+  second until the next frame or stop_sacn.
+- A stream start switches sACN off (1.0.0b22) and now also stops the sACN
+  output; sending by sACN stops a running stream first.
+
 ## 1.0.0b23 (unreleased)
 
 - New effect `gif`: plays an animated picture (GIF, PNG, WebP) with its own

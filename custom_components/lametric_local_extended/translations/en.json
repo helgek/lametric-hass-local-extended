@@ -745,6 +745,38 @@
                     "description": "Streaming mask id from get_sky_masks; none for none."
                 }
             }
+        },
+        "send_sacn_frame": {
+            "description": "Send one RGB frame to the SKY by sACN (sACN on, mode Matrix). The frame is the matrix (e.g. 110 x 74), row by row; it is kept alive until the next frame or stop_sacn.",
+            "fields": {
+                "rgb_data": {
+                    "description": "The matrix pixels as a list of [R, G, B] triples, row by row.",
+                    "name": "RGB data"
+                }
+            },
+            "name": "Send sACN frame"
+        },
+        "sacn_test_pattern": {
+            "description": "Send a test pattern to the SKY by sACN (sACN on, mode Matrix): panels (every panel its own colour), white, checker, gradient or off.",
+            "fields": {
+                "color": {
+                    "description": "Colour of white and checker; defaults to white.",
+                    "name": "Color"
+                },
+                "pattern": {
+                    "description": "panels, white, checker, gradient or off.",
+                    "name": "Pattern"
+                },
+                "size": {
+                    "description": "Square size of the checker pattern in matrix pixels.",
+                    "name": "Size"
+                }
+            },
+            "name": "sACN test pattern"
+        },
+        "stop_sacn": {
+            "description": "Stop sending by sACN; the SKY shows nothing until new data or until sACN is switched off.",
+            "name": "Stop sACN"
         }
     },
     "selector": {

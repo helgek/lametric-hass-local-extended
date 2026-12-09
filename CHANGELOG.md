@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0b33 (unreleased)
+
+- sACN effects reach their frame rate: the 48 packets of a frame are sent
+  while holding Python's lock (libc send via ctypes.PyDLL). Each
+  socket.send released it, and taking it back from a busy Home Assistant
+  cost up to 5 ms a packet - about 9 fps (measured: 48 sends 159 ms with a
+  busy thread, 0.14 ms this way). Falls back to socket.send.
+
 ## 1.0.0b32 (unreleased)
 
 - `start_sacn_effect` takes `clock` and `clock_color` (and

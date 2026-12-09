@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ctypes
 import socket
 import struct
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -322,6 +323,32 @@ async def async_resolve(host: str) -> str:
     return str(infos[0][4][0])
 
 
+_MSG_DONTWAIT = 0x40
+
+
+def _gil_holding_send() -> Callable[[int, bytes], int] | None:
+    """libc ``send`` called without releasing Python's lock (GIL), or None.
+
+    A frame is 48 packets. Python's own socket.send releases the GIL for
+    every packet; while Home Assistant keeps the GIL busy, taking it back
+    costs up to 5 ms each time - about 100 ms a frame, so only ~9 fps. Held
+    through the call (ctypes.PyDLL), the 48 sends take well under 1 ms.
+    """
+    try:
+        libc = ctypes.PyDLL(None)
+        send = libc.send
+        send.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
+        send.restype = ctypes.c_ssize_t
+    except (OSError, AttributeError) as error:
+        LOGGER.debug("libc send not available, sACN uses socket.send: %s", error)
+        return None
+
+    def call(fd: int, data: bytes) -> int:
+        return int(send(fd, data, len(data), _MSG_DONTWAIT))
+
+    return call
+
+
 def _udp_socket() -> socket.socket:
     """A non-blocking UDP socket for sending."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -411,6 +438,7 @@ class SacnOutput:
         self._sequence = 0
         self._socket: socket.socket | None = None
         self._last: dict[int, bytearray] | None = None
+        self._raw_send: Callable[[int, bytes], int] | None = None
 
     def open(self) -> None:
         """Create the socket, connected to the SKY (``host`` is an address)."""
@@ -422,6 +450,8 @@ class SacnOutput:
                 sock.close()
                 raise
             self._socket = sock
+            if isinstance(sock, socket.socket):  # not a stand-in (tests)
+                self._raw_send = _gil_holding_send()
 
     def _send(
         self, universes: Mapping[int, bytes | bytearray], terminated: bool
@@ -430,10 +460,19 @@ class SacnOutput:
         if sock is None:
             return
         self._sequence = (self._sequence + 1) & 0xFF
-        for universe, data in universes.items():
-            packet = data_packet(
+        packets = [
+            data_packet(
                 self.cid, universe, self._sequence, bytes(data), terminated=terminated
             )
+            for universe, data in universes.items()
+        ]
+        if self._raw_send is not None:
+            fd = sock.fileno()
+            failed = sum(1 for packet in packets if self._raw_send(fd, packet) < 0)
+            if failed:
+                LOGGER.debug("%d sACN packets to %s not sent", failed, self.host)
+            return
+        for packet in packets:
             try:
                 sock.send(packet)
             except OSError as error:

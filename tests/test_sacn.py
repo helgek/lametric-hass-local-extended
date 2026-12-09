@@ -421,3 +421,20 @@ def test_renderer_draws_the_clock_through_the_cell_map() -> None:
         for x in range(28):
             expected = (y // 2 * 14 + x // 2) in lit
             assert (frame.getpixel((x, y))[0] > 0) == expected
+
+
+def test_gil_holding_send_delivers_datagrams() -> None:
+    import socket
+
+    from custom_components.lametric_local_extended import sacn
+
+    send = sacn._gil_holding_send()
+    if send is None:
+        pytest.skip("no libc send here")
+    left, right = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+    try:
+        assert send(left.fileno(), b"abc") == 3
+        assert right.recv(16) == b"abc"
+    finally:
+        left.close()
+        right.close()

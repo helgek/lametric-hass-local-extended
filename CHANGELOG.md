@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0b19 (unreleased)
+
+- Stream effects land on their panels: the SKY stretches the stream canvas
+  over its *pixel* layout in both render modes (checked with test frames on a
+  SKY), so Zones, Text, Level, rain, fire, particles and all animations now
+  place themselves on the pixel grid instead of the triangle grid. Before,
+  Zones and the other layout effects left stair-shaped dark areas in many
+  panels and drew beside the panels turned by 45 degrees.
+- Every LED cell lights: each cell of a panel shows the canvas pixel under
+  its centre, so a canvas pixel now belongs to the panel whose cells use it,
+  and the panels grow by 2 pixels into unused neighbouring pixels (tips and
+  corners no longer stay dark). Only where two panels share a canvas pixel
+  along a diagonal does one show the other's colour - the canvas (e.g.
+  43 x 23) is coarser than the cells.
+- Stream previews (template overview / preview, stream preview) show each
+  panel's part of the frame as the SKY does.
+- Masks still use the triangle grid; to be checked on a SKY.
+
 ## 1.0.0b18 (unreleased)
 
 - 14 new animations, all inside the panels: `candle`, `aurora`, `lava`,

@@ -74,7 +74,7 @@ from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
 from .sky_gradient import GradientEffect
-from .sky_layout import render_clock
+from .sky_layout import render_clock, stream_grid
 from .sky_motion import BreatheMotion, WavesMotion
 from .sky_pixels import PIXEL_EFFECTS
 from .sky_render import (
@@ -732,11 +732,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             effect = EFFECTS[effect_name](width, height, options)
             if getattr(effect, "NEEDS_LAYOUT", False):
                 sky = await self.coordinator.async_get_sky_layout()
-                effect.grid = (  # type: ignore[attr-defined]
-                    sky.triangle
-                    if render_mode == CanvasRenderMode.TRIANGLE
-                    else sky.pixel
-                )
+                effect.grid = stream_grid(sky)  # type: ignore[attr-defined]
             motion = _build_motion(width, height, motion_spec)
             fading_pixels = _build_fading_pixels(width, height, fading_spec)
         except ValueError as error:

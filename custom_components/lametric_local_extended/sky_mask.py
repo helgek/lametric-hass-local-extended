@@ -350,6 +350,60 @@ def render_stream_preview(
     return buffer.getvalue()
 
 
+def _frame_on_panels(
+    layout: SkyLayout,
+    frame: Image.Image,
+    grid: Grid,
+    polygons: list[list[tuple[float, float]]],
+    inner: tuple[int, int],
+) -> Image.Image:
+    """Every drawn panel showing the part of the frame the SKY gives it.
+
+    The frame lies over the pixel grid; a panel drawn on ``grid`` is mapped
+    affinely onto the same panel there (vertices in the same order, as the
+    SKY reports them in both grids).
+    """
+    source = layout.pixel
+    max_x = max(point.x for panel in source.panels for point in panel.vertexes)
+    max_y = max(point.y for panel in source.panels for point in panel.vertexes)
+    sx, sy = frame.width / max_x, frame.height / max_y
+    by_uuid = {panel.uuid: panel for panel in source.panels}
+    result = Image.new("RGB", inner)
+    for panel, polygon in zip(grid.panels, polygons, strict=True):
+        target = by_uuid.get(panel.uuid)
+        if target is None:
+            continue
+        coefficients = _affine(
+            polygon, [(point.x * sx, point.y * sy) for point in target.vertexes]
+        )
+        if coefficients is None:
+            continue
+        part = frame.transform(
+            inner, Image.Transform.AFFINE, coefficients, Image.Resampling.NEAREST
+        )
+        mask = Image.new("L", inner)
+        ImageDraw.Draw(mask).polygon(polygon, fill=255)
+        result.paste(part, (0, 0), mask)
+    return result
+
+
+def _affine(
+    drawn: list[tuple[float, float]], source: list[tuple[float, float]]
+) -> tuple[float, ...] | None:
+    """Coefficients mapping drawn positions to source positions (PIL order)."""
+    (x0, y0), (x1, y1), (x2, y2) = drawn
+    det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+    if abs(det) < 1e-9:
+        return None
+    result: list[float] = []
+    for k in (0, 1):
+        u0, u1, u2 = (point[k] for point in source)
+        a = ((u1 - u0) * (y2 - y0) - (u2 - u0) * (y1 - y0)) / det
+        b = ((u2 - u0) * (x1 - x0) - (u1 - u0) * (x2 - x0)) / det
+        result.extend((a, b, u0 - a * x0 - b * y0))
+    return tuple(result)
+
+
 def draw_stream_preview(
     layout: SkyLayout,
     rgb: bytes | None,
@@ -360,9 +414,11 @@ def draw_stream_preview(
 ) -> Image.Image:
     """Draw a streamed frame on the SKY's panels, as a PNG.
 
-    The frame is stretched over the layout as the SKY does with "scale"
-    (the grid from its origin to its largest coordinates); without a frame
-    the panels are drawn dark.
+    The panels are drawn in the shape of ``triangle`` (true shapes) or the
+    pixel grid. What each panel shows is taken as the SKY does with "scale":
+    the frame lies over the pixel grid (from its origin to its largest
+    coordinates), in both render modes, and every panel shows its part of
+    it; without a frame the panels are drawn dark.
     """
     grid = layout.triangle if triangle else layout.pixel
     max_x = max(point.x for panel in grid.panels for point in panel.vertexes)
@@ -383,8 +439,12 @@ def draw_stream_preview(
     for polygon in polygons:
         draw.polygon(polygon, fill=255)
     if rgb is not None and len(rgb) == width * height * 3:
-        frame = Image.frombytes("RGB", (width, height), rgb).resize(
-            inner, Image.Resampling.BILINEAR
+        frame = _frame_on_panels(
+            layout,
+            Image.frombytes("RGB", (width, height), rgb),
+            grid,
+            polygons,
+            inner,
         )
     else:
         frame = Image.new("RGB", inner, (24, 24, 24))

@@ -141,3 +141,22 @@ def test_stream_preview_draws_the_frame_on_the_panels() -> None:
     assert _pixel(image, (16 + 600, 16 + 600))[3] == 0  # outside: transparent
     dark = Image.open(io.BytesIO(render_stream_preview(layout, None, 0, 0)))
     assert _pixel(dark, (16 + 40, 16 + 40))[:3] == (24, 24, 24)
+
+
+def test_stream_preview_takes_each_panel_from_the_pixel_grid() -> None:
+    """A panel drawn in its true shape shows its part of the pixel grid."""
+    from custom_components.lametric_local_extended.sky_mask import (
+        draw_stream_preview,
+    )
+
+    true_shape = Panel("a", "t64", 0, (Point(0, 0), Point(24, 0), Point(0, 24)))
+    on_pixels = Panel("a", "t64", 0, (Point(12, 0), Point(24, 0), Point(12, 12)))
+    filler = Panel("z", "t64", 0, (Point(24, 24), Point(23, 24), Point(24, 23)))
+    layout = SkyLayout(
+        Grid(24, 24, (on_pixels, filler)), Grid(24, 24, (true_shape, filler)), None
+    )
+    # left half red, right half blue: the panel lies on the right on the pixel grid
+    row = bytes([255, 0, 0]) * 4 + bytes([0, 0, 255]) * 4
+    image = draw_stream_preview(layout, row * 8, 8, 8, True, 240)
+    padding = max(4, 240 // 38)
+    assert _pixel(image, (padding + 20, padding + 20))[:3] == (0, 0, 255)

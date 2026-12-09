@@ -111,6 +111,19 @@ def _grid(value: object, name: str) -> Grid:
     return Grid(width, height, tuple(result))
 
 
+def stream_grid(layout: SkyLayout) -> Grid:
+    """The grid the SKY stretches a stream canvas over, in both render modes.
+
+    Checked on a SKY with photos of test frames: with ``fill_type`` ``scale``
+    the canvas lies over the *pixel* grid (e.g. 50 x 30 onto 43 x 23 or
+    45 x 22), also in the triangle render mode. The triangle grid gives the
+    true shapes (every panel the same size) but not where the canvas lands:
+    panels turned by 45 degrees are about half as large on the pixel grid,
+    and effects placed on the triangle grid land beside their panels.
+    """
+    return layout.pixel
+
+
 def parse_layout(data: dict[str, Any]) -> SkyLayout:
     """Parse both grids and the optional pixel content rectangle."""
     structure = _object(data.get("structure"), "structure")

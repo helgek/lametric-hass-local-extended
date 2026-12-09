@@ -17,7 +17,7 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from .sky_layout import SkyLayout, render_clock
+from .sky_layout import SkyLayout, render_clock, stream_grid
 from .sky_mask import draw_stream_preview
 from .sky_render import FadingPixelsLayer
 
@@ -50,7 +50,7 @@ def _template_frames(
     opts.pop("icon", None)  # no icon pictures in previews
     effect = EFFECTS[name](width, height, opts)
     if getattr(effect, "NEEDS_LAYOUT", False):
-        effect.grid = layout.triangle  # type: ignore[attr-defined]
+        effect.grid = stream_grid(layout)  # type: ignore[attr-defined]
     motion = (
         MOTION_EFFECTS[motion_spec[0]](width, height, motion_spec[1])
         if motion_spec

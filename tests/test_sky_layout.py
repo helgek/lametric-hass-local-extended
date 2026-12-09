@@ -92,3 +92,11 @@ def test_clock_on_a_canvas_that_is_no_multiple_of_the_layout() -> None:
     frame = render_clock(bytes(90 * 44 * 3), 90, 44, layout, when, (255, 0, 0))
     assert len(frame) == 90 * 44 * 3
     assert any(frame[0::3])
+
+
+def test_stream_canvas_lies_over_the_pixel_grid() -> None:
+    """Both render modes stretch the canvas over the pixel grid (checked on a SKY)."""
+    from custom_components.lametric_local_extended.sky_layout import stream_grid
+
+    layout = parse_layout(_layout())
+    assert stream_grid(layout) is layout.pixel

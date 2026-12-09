@@ -209,3 +209,65 @@ def test_animation_options_are_checked() -> None:
         ANIMATIONS["panel_chase"](W, H, {"direction": "up"})
     candle = ANIMATIONS["candle"](W, H, {"flame_color": "blue"})
     assert candle.colors[0] == (0, 0, 70)
+
+
+def test_panels_grow_into_the_pixels_next_to_them() -> None:
+    """LED cells at tips sample pixels just beside the panel: those light too."""
+    from custom_components.lametric_local_extended.sky_pixels import (
+        PANEL_MARGIN,
+        PanelGeometry,
+    )
+
+    grid = Grid(
+        40,
+        20,
+        (
+            Panel("a", "t64", 0, (Point(0, 0), Point(10, 10), Point(0, 20))),
+            Panel("b", "t64", 0, (Point(40, 0), Point(40, 20), Point(30, 10))),
+        ),
+    )
+    geometry = PanelGeometry(grid, 40, 20)
+    labels = geometry.labels
+    assert labels.getpixel((2, 10)) == 1  # inside the left panel
+    assert labels.getpixel((10 + PANEL_MARGIN - 1, 10)) == 1  # beside its tip
+    assert labels.getpixel((10 + PANEL_MARGIN + 3, 10)) == 0  # further away
+    assert labels.getpixel((38, 10)) == 2  # the right panel keeps its own
+    assert geometry.coverage.getpixel((10 + PANEL_MARGIN - 1, 10)) == 255
+    assert geometry.panel_masks[0].getpixel((10 + PANEL_MARGIN - 1, 10)) == 255
+    assert geometry.panel_masks[1].getpixel((10 + PANEL_MARGIN - 1, 10)) == 0
+
+
+def test_zones_light_the_margin_in_the_panel_colour() -> None:
+    effect = ZonesEffect(W, H, {"colors": [(255, 0, 0), (0, 0, 255)], "transition": 0})
+    effect.grid = GRID
+    frame = effect.render(0)
+    # the left panel's tip lies at x = 50 / 110 * 90 = 40.9 (middle row)
+    assert frame.getpixel((42, H // 2)) == (255, 0, 0)
+
+
+def test_each_led_cell_lights_its_own_panel() -> None:
+    """A t64 panel has 8 cells per leg; each cell's pixel belongs to the panel."""
+    from custom_components.lametric_local_extended.sky_pixels import (
+        PanelGeometry,
+        _cell_centres,
+        _cells_per_side,
+    )
+
+    assert _cells_per_side("t64") == 8
+    assert _cells_per_side("odd") == 8
+    grid = Grid(
+        50,
+        30,
+        (
+            Panel("a", "t64", 135, (Point(42, 14), Point(34, 14), Point(42, 6))),
+            Panel("b", "t64", 315, (Point(34, 14), Point(42, 14), Point(34, 22))),
+            Panel("c", "t64", 180, (Point(28, 12), Point(24, 16), Point(24, 8))),
+        ),
+    )
+    geometry = PanelGeometry(grid, 43, 23)
+    for number, poly in enumerate(geometry.polygons, start=1):
+        centres = _cell_centres(poly, 8)
+        assert len(centres) == 36
+        shown = [geometry.labels.getpixel((int(x), int(y))) for x, y in centres]
+        assert 0 not in shown  # no cell shows an unlit pixel
+        assert shown.count(number) >= 30  # only a few share a pixel at the seam

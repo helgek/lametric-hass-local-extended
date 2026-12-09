@@ -19,13 +19,19 @@ from dataclasses import dataclass
 from time import monotonic
 from typing import Any
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 from .sky_layout import Grid
 from .sky_render import SkyEffect
 
 Color = tuple[int, int, int]
 BLACK: Color = (0, 0, 0)
+
+# Canvas pixels added around every panel. Each LED cell of a panel shows the
+# canvas pixel under its own centre; at tips and corners that pixel often lies
+# just outside the drawn panel triangle and stayed dark. Checked on a SKY: with
+# 2 pixels every cell lights in its panel's colour.
+PANEL_MARGIN = 2
 
 
 def _colors(value: Any, name: str = "colors") -> list[Color]:
@@ -84,6 +90,99 @@ def panel_order(grid: Grid) -> list[int]:
     return sorted(range(len(grid.panels)), key=lambda i: (centre(i)[0], centre(i)[1]))
 
 
+def _cell_centres(
+    poly: Sequence[tuple[float, float]], cells: int
+) -> list[tuple[float, float]]:
+    """Centres of a panel's LED cells (``cells`` per leg) on the canvas.
+
+    A panel is a right triangle of ``cells`` x ``cells`` square cells cut in
+    half along the long side: the full squares and the half squares on the
+    long side each show one canvas pixel. Works on a stretched canvas too
+    (the triangle is mapped affinely from its right angle).
+    """
+    corner = next(
+        (
+            index
+            for index in range(3)
+            if abs(
+                (poly[(index + 1) % 3][0] - poly[index][0])
+                * (poly[(index + 2) % 3][0] - poly[index][0])
+                + (poly[(index + 1) % 3][1] - poly[index][1])
+                * (poly[(index + 2) % 3][1] - poly[index][1])
+            )
+            < 1e-6 * max(1.0, abs(poly[0][0]) + abs(poly[0][1]))
+        ),
+        None,
+    )
+    if corner is None:  # stretched unevenly: the longest side is the long one
+        sides = [
+            math.dist(poly[(index + 1) % 3], poly[(index + 2) % 3])
+            for index in range(3)
+        ]
+        corner = sides.index(max(sides))
+    ax, ay = poly[corner]
+    bx, by = poly[(corner + 1) % 3]
+    cx, cy = poly[(corner + 2) % 3]
+    centres: list[tuple[float, float]] = []
+    for i in range(cells):
+        for j in range(cells - i):
+            u, v = (i + 0.5, j + 0.5) if i + j < cells - 1 else (i + 1 / 3, j + 1 / 3)
+            centres.append(
+                (
+                    ax + (bx - ax) * u / cells + (cx - ax) * v / cells,
+                    ay + (by - ay) * u / cells + (cy - ay) * v / cells,
+                )
+            )
+    return centres
+
+
+def _panel_labels(
+    polygons: Sequence[Sequence[tuple[float, float]]],
+    width: int,
+    height: int,
+    cells: Sequence[int] | None = None,
+) -> Image.Image:
+    """Panel number (1-based) of every canvas pixel, 0 where no panel lies.
+
+    Every LED cell of a panel shows the canvas pixel under its centre: a pixel
+    belongs to the panel with the most cells on it. Pixels only covered by a
+    drawn panel follow, then each panel grows by ``PANEL_MARGIN`` pixels into
+    pixels no panel has. Where two panels share a pixel along a diagonal, one
+    of them shows the other's colour there - the canvas is coarser than the
+    cells (checked on a SKY).
+    """
+    labels = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(labels)
+    for index, poly in enumerate(polygons):
+        draw.polygon(poly, fill=index + 1)
+    votes: dict[tuple[int, int], dict[int, int]] = {}
+    for index, poly in enumerate(polygons):
+        if cells is None or len(poly) != 3:
+            continue  # no layout: the whole canvas is one area
+        for x, y in _cell_centres(poly, cells[index]):
+            pixel = (min(width - 1, max(0, int(x))), min(height - 1, max(0, int(y))))
+            tally = votes.setdefault(pixel, {})
+            tally[index + 1] = tally.get(index + 1, 0) + 1
+    for pixel, tally in votes.items():
+        labels.putpixel(pixel, max(tally, key=lambda key: (tally[key], -key)))
+    for _ in range(PANEL_MARGIN):
+        grown = labels.filter(ImageFilter.MaxFilter(3))
+        labels = Image.composite(
+            labels, grown, labels.point(lambda value: 255 if value else 0)
+        )
+    return labels
+
+
+def _cells_per_side(panel_type: str) -> int:
+    """LED cells along a leg of a panel ("t64": 64 half cells -> 8)."""
+    digits = "".join(c for c in panel_type if c.isdigit())
+    if digits:
+        side = math.isqrt(int(digits))
+        if side > 0 and side * side == int(digits):
+            return side
+    return 8
+
+
 class PanelGeometry:
     """Where the panels lie on the stream canvas (as the SKY stretches it).
 
@@ -117,14 +216,21 @@ class PanelGeometry:
             )
             for poly in polygons
         ]
-        self.coverage = Image.new("L", (width, height), 0)
-        self.panel_masks: list[Image.Image] = []
-        draw = ImageDraw.Draw(self.coverage)
-        for poly in polygons:
-            draw.polygon(poly, fill=255)
-            mask = Image.new("L", (width, height), 0)
-            ImageDraw.Draw(mask).polygon(poly, fill=255)
-            self.panel_masks.append(mask)
+        # every canvas pixel belongs to at most one panel (1-based, 0 = none);
+        # the panels grow by PANEL_MARGIN into the pixels next to them
+        self.labels = _panel_labels(
+            polygons,
+            width,
+            height,
+            None
+            if grid is None or not grid.panels
+            else [_cells_per_side(grid.panels[i].type) for i in panel_order(grid)],
+        )
+        self.coverage = self.labels.point(lambda value: 255 if value else 0)
+        self.panel_masks: list[Image.Image] = [
+            self.labels.point(lambda value, n=index + 1: 255 if value == n else 0)
+            for index in range(len(polygons))
+        ]
         cover = list(self.coverage.getdata())
         self.row_widths = [
             sum(1 for x in range(width) if cover[y * width + x]) for y in range(height)
@@ -267,19 +373,10 @@ class ZonesEffect(_LayoutEffect):
         if self._map is None:
             if self.grid is None:
                 raise ValueError("The zones effect requires the SKY layout")
-            points = [p for panel in self.grid.panels for p in panel.vertexes]
-            max_x = max(p.x for p in points)
-            max_y = max(p.y for p in points)
-            sx, sy = self.width / max_x, self.height / max_y
-            image = Image.new("P", (self.width, self.height), 0)
-            draw = ImageDraw.Draw(image)
             self._order = panel_order(self.grid)
-            for zone, index in enumerate(self._order):
-                panel = self.grid.panels[index]
-                draw.polygon(
-                    [(p.x * sx, p.y * sy) for p in panel.vertexes], fill=zone + 1
-                )
-            self._map = image
+            # the geometry's panels are already left to right (zone order)
+            labels = self.geometry.labels
+            self._map = Image.frombytes("P", labels.size, labels.tobytes())
         return self._map
 
     def render(self, now: float) -> Image.Image:

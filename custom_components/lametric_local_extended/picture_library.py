@@ -416,7 +416,7 @@ async def async_thumbnails(
                 state.thumbs[key] = await hass.async_add_executor_job(
                     thumbnail_uri, data
                 )
-            except (HomeAssistantError, OSError, ValueError) as error:
+            except Exception as error:  # noqa: BLE001 - one bad picture only
                 LOGGER.debug("No thumbnail for %s: %s", picture.label, error)
                 state.thumbs[key] = ""
         state.loading_done += 1
@@ -633,6 +633,14 @@ class PicturePageNumber(_LibraryEntity, NumberEntity):
         start_thumbnails(self.hass, state)
 
 
+RESULTS_WAIT_SECONDS = 6
+# a grey tile for previews still loading
+LOADING_URI = (
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4"
+    "nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=="
+)
+
+
 class PictureResultsImage(_LibraryEntity, ImageEntity):
     """The page's pictures in a grid; the chosen one framed."""
 
@@ -649,7 +657,11 @@ class PictureResultsImage(_LibraryEntity, ImageEntity):
     @callback
     def _library_update(self) -> None:
         state = self._state
-        shown = (state.source, tuple(p.key for p in state.shown()), state.choice)
+        page = state.shown()
+        loaded = sum(f"{state.source}:{p.key}" in state.thumbs for p in page)
+        # drawn again while previews arrive (every 6) and when all are there
+        progress = loaded if loaded == len(page) else loaded // 6
+        shown = (state.source, tuple(p.key for p in page), state.choice, progress)
         if shown != self._shown:
             self._shown = shown
             self._attr_image_last_updated = dt_util.utcnow()
@@ -677,12 +689,18 @@ class PictureResultsImage(_LibraryEntity, ImageEntity):
             except (HomeAssistantError, OSError) as error:
                 LOGGER.debug("Picture library search failed: %s", error)
         page = state.shown()
-        await asyncio.shield(start_thumbnails(self.hass, state))
-        images = [
-            (p.label, uri)
-            for p in page
-            if (uri := state.thumbs.get(f"{state.source}:{p.key}"))
-        ]
+        # Home Assistant gives a picture 10 s: wait a little, then show what
+        # is there (the picture is drawn again as the rest arrives)
+        task = start_thumbnails(self.hass, state)
+        if isinstance(task, asyncio.Future):
+            await asyncio.wait({task}, timeout=RESULTS_WAIT_SECONDS)
+        images = []
+        for p in page:
+            uri = state.thumbs.get(f"{state.source}:{p.key}")
+            if uri is None:
+                images.append((f"… {p.label}", LOADING_URI))
+            elif uri:
+                images.append((p.label, uri))
         chosen = state.chosen()
         marked = any(p.fits for p in page)
         svg = pixel_art_svg(

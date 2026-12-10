@@ -241,13 +241,13 @@ class DivoomGallery:
             raise ServiceValidationError(f"Not a Divoom file id: {file_id}")
         data = await self._async_file(file_id)
         try:
-            frames = decode(data)
+            # decoding (64x64: pure Python) stays off the event loop
+            return await self.hass.async_add_executor_job(_png_of, data)
         except ValueError as error:
             self._bad.add(file_id)
             raise ServiceValidationError(
                 f"Divoom artwork {file_id}: {error}"
             ) from error
-        return await self.hass.async_add_executor_job(animated_png, frames)
 
     async def _async_file(self, file_id: str) -> bytes:
         path = Path(self.hass.config.path(CACHE_FOLDER, file_id.replace("/", "_")))
@@ -339,7 +339,15 @@ def _decrypt(data: bytes) -> bytes:
 def _lzo(data: bytes, size: int) -> bytes:
     import lzallright  # noqa: PLC0415 - only for 32x32 artworks
 
-    return bytes(lzallright.LZOCompressor().decompress(data, size))
+    try:
+        return bytes(lzallright.LZOCompressor().decompress(data, size))
+    except Exception as error:  # LZOError is no ValueError
+        raise ValueError(f"LZO data cannot be unpacked ({error})") from error
+
+
+def _png_of(data: bytes) -> bytes:
+    """An artwork file as animated PNG (blocking)."""
+    return animated_png(decode(data))
 
 
 def _tiles(raw: bytes, rows: int, columns: int) -> Image.Image:

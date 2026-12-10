@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0b58 (unreleased)
+
+- Picture library results stayed empty for some searches: one Divoom
+  artwork whose LZO data cannot be unpacked stopped the whole page (the LZO
+  error was not caught), and Home Assistant gives a picture only 10 s. Now
+  one bad artwork only misses its preview, the results picture shows what
+  is there after a few seconds (grey "…" tiles for the rest) and is drawn
+  again as the previews arrive.
+- Divoom artworks are decoded off the event loop (64x64 decoding is pure
+  Python and could stall Home Assistant for a moment).
+
 ## 1.0.0b57 (unreleased)
 
 - Picture library: new sensor **Picture library: status** - "Searching

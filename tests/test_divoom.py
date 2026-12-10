@@ -312,3 +312,9 @@ def test_random_pick_skips_artworks_in_other_formats(monkeypatch, tmp_path) -> N
     png = asyncio.run(run())
     assert Image.open(io.BytesIO(png)).convert("RGB").getpixel((0, 0)) == (9, 8, 7)
     assert gallery._bad == {"group1/old"}
+
+
+def test_broken_lzo_data_is_a_value_error() -> None:
+    raw = b"\x00" * 32
+    with pytest.raises(ValueError, match="LZO"):
+        divoom._lzo(raw, 16 * 16 * 3 * 16)

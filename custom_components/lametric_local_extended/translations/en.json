@@ -76,7 +76,7 @@
                     "portal_logout": "Home Assistant goes back to the device API key: Device Sharing becomes read only and the Privacy settings are hidden.",
                     "icon_library": "Adds an icon search to the Clock and GIFs apps / effects: tens of thousands of icons from the LaMetric gallery, as in the LaMetric app. Downloads the gallery's icon list from LaMetric's server (refreshed weekly) and the pictures of the icons shown; everything else stays local.",
                     "all_effects": "Every installed app / effect gets its device (the list below is then ignored).",
-                    "divoom_gallery": "Adds the Divoom gallery to the picture library of SKY Effects and allows divoom: pictures and find_divoom_art: thousands of 16x16 / 32x32 pixel-art animations of the Divoom app, no account needed. Searches and the artworks shown or played are downloaded from Divoom's server; saved pictures stay local."
+                    "divoom_gallery": "Adds the Divoom gallery to the picture library of SKY Effects and allows divoom: pictures and find_divoom_art: thousands of 16x16 / 32x32 / 64x64 pixel-art animations of the Divoom app, no account needed. Searches and the artworks shown or played are downloaded from Divoom's server; saved pictures stay local."
                 }
             },
             "login_password": {
@@ -458,6 +458,9 @@
             },
             "stream_picture_choice": {
                 "name": "Picture library: choice"
+            },
+            "stream_picture_size": {
+                "name": "Picture library: size"
             }
         },
         "sensor": {

@@ -76,7 +76,7 @@
                     "portal_logout": "Home Assistant nutzt wieder den Geräte-API-Schlüssel: Die Gerätefreigabe ist dann nur lesbar und die Datenschutz-Einstellungen werden ausgeblendet.",
                     "icon_library": "Fügt den Apps / Effekten Uhr und GIFs eine Icon-Suche hinzu: zehntausende Icons aus der LaMetric-Galerie, wie in der LaMetric-App. Lädt die Icon-Liste der Galerie vom LaMetric-Server (wöchentlich aktualisiert) und die Bilder der angezeigten Icons; alles andere bleibt lokal.",
                     "all_effects": "Jede installierte App / jeder Effekt bekommt ein Gerät (die Liste darunter wird dann ignoriert).",
-                    "divoom_gallery": "Fügt der Bildbibliothek von SKY Effects die Divoom-Galerie hinzu und erlaubt divoom:-Bilder und find_divoom_art: tausende Pixel-Art-Animationen (16x16 / 32x32) der Divoom-App, ohne Konto. Suchen und die gezeigten oder abgespielten Werke werden vom Divoom-Server geladen; gespeicherte Bilder bleiben lokal."
+                    "divoom_gallery": "Fügt der Bildbibliothek von SKY Effects die Divoom-Galerie hinzu und erlaubt divoom:-Bilder und find_divoom_art: tausende Pixel-Art-Animationen (16x16 / 32x32 / 64x64) der Divoom-App, ohne Konto. Suchen und die gezeigten oder abgespielten Werke werden vom Divoom-Server geladen; gespeicherte Bilder bleiben lokal."
                 }
             },
             "login_password": {
@@ -449,6 +449,9 @@
             },
             "stream_picture_choice": {
                 "name": "Bildbibliothek: Auswahl"
+            },
+            "stream_picture_size": {
+                "name": "Bildbibliothek: Größe"
             }
         },
         "sensor": {

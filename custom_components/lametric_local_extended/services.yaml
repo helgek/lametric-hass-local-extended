@@ -360,13 +360,14 @@ find_divoom_art:
             - recommend
     sizes:
       required: false
-      default: ["16", "32"]
+      default: ["16", "32", "64"]
       selector:
         select:
           multiple: true
           options:
             - "16"
             - "32"
+            - "64"
     animated:
       required: false
       selector:

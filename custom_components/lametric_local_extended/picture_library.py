@@ -6,7 +6,7 @@ limited to 8x8, so its library searches three sources and keeps any picture
 it can play:
 
 - **LaMetric icons**: the icon gallery (words, or "#87")
-- **Divoom gallery**: 16x16 / 32x32 pixel art of the Divoom app, no account
+- **Divoom gallery**: 16x16 / 32x32 / 64x64 pixel art (size chosen) of the Divoom app, no account
   (words; "category:nature"; empty: the recommended artworks)
 - **Folder**: the picture folder (file names), any GIF, PNG / APNG, WebP,
   JPEG or BMP up to 4 MB, also sprite sheets
@@ -64,6 +64,10 @@ SOURCE_DIVOOM = "Divoom gallery"
 SOURCE_FOLDER = "Folder"
 SOURCES = (SOURCE_DIVOOM, SOURCE_ICONS, SOURCE_FOLDER)
 
+# Divoom artwork sizes to search ("Any size": all three)
+SIZE_ANY = "Any size"
+SIZE_CHOICES = {SIZE_ANY: (16, 32, 64), "16×16": (16,), "32×32": (32,), "64×64": (64,)}
+
 PICTURE_SUFFIXES = (".gif", ".png", ".apng", ".webp", ".jpg", ".jpeg", ".bmp")
 PER_PAGE = 24
 THUMB_SIDE = 64  # larger pictures are shown as a still of this size
@@ -109,6 +113,7 @@ class PictureSearch:
 
     folder: str
     source: str = SOURCE_DIVOOM
+    size: str = SIZE_ANY  # Divoom: artwork size searched
     query: str = ""
     page: int = 1
     choice: str | None = None  # LibraryPicture.key
@@ -150,6 +155,8 @@ def picture_search(hass: HomeAssistant, coordinator: Any) -> PictureSearch:
             folder=str(saved.get("picture_folder") or default_picture_folder(hass)),
             source=source if source in SOURCES else SOURCE_DIVOOM,
         )
+        size = str(saved.get("picture_size") or "")
+        state.size = size if size in SIZE_CHOICES else SIZE_ANY
         coordinator.picture_search = state
     return state
 
@@ -230,7 +237,10 @@ async def async_run_search(
             elif not query:
                 category = "recommend"
             arts = await divoom_gallery(hass).async_find(
-                query=query or None, category=category, limit=DIVOOM_RESULTS
+                query=query or None,
+                category=category,
+                sizes=SIZE_CHOICES.get(state.size, SIZE_CHOICES[SIZE_ANY]),
+                limit=DIVOOM_RESULTS,
             )
             state.matches = [_divoom_picture(art) for art in arts]
     except (HomeAssistantError, OSError) as error:
@@ -377,6 +387,36 @@ class PictureSourceSelect(_LibraryEntity, SelectEntity):
         state = self._state
         state.source = option
         stream_settings(self.coordinator)["picture_source"] = option
+        self.coordinator.save_stream_custom()
+        await async_run_search(self.hass, state, state.query)
+
+
+class PictureSizeSelect(_LibraryEntity, SelectEntity):
+    """Divoom gallery: which artwork size is searched."""
+
+    _key = "picture_size"
+    _attr_icon = "mdi:resize"
+    _attr_options = list(SIZE_CHOICES)
+
+    @property
+    def available(self) -> bool:
+        """For the Divoom gallery."""
+        return super().available and (
+            current_source(self.hass, self._state) == SOURCE_DIVOOM
+        )
+
+    @property
+    def current_option(self) -> str:
+        """The size searched."""
+        return self._state.size
+
+    async def async_select_option(self, option: str) -> None:
+        """Search again with this size."""
+        if option not in SIZE_CHOICES:
+            raise ServiceValidationError(f"Unknown size {option}")
+        state = self._state
+        state.size = option
+        stream_settings(self.coordinator)["picture_size"] = option
         self.coordinator.save_stream_custom()
         await async_run_search(self.hass, state, state.query)
 
@@ -664,6 +704,7 @@ class PictureMatchesSensor(_LibraryEntity, SensorEntity):
         chosen = state.chosen()
         return {
             "source": state.source,
+            "size": state.size if state.source == SOURCE_DIVOOM else None,
             "search": state.query or None,
             "pages": state.pages(),
             "searching": state.searching,
@@ -681,7 +722,7 @@ def picture_library_entities(
 ) -> list[Any]:
     """The library's entities of one platform."""
     kinds: dict[str, list[type[_LibraryEntity]]] = {
-        "select": [PictureSourceSelect, PictureChoiceSelect],
+        "select": [PictureSourceSelect, PictureSizeSelect, PictureChoiceSelect],
         "text": [PictureSearchText, PictureFolderText],
         "number": [PicturePageNumber],
         "image": [PictureResultsImage],

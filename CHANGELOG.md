@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0b48 (unreleased)
+
+- Divoom gallery: **64x64 artworks** too (format 26: a palette per frame,
+  the pixels bit-packed; decoded after servoom). 128x128 and larger are
+  still left out.
+- Picture library: new select **size** for the Divoom gallery - Any size,
+  16×16, 32×32 or 64×64; the search runs again with it.
+- `find_divoom_art`: `sizes` accepts 64 (default now 16, 32 and 64).
+
 ## 1.0.0b47 (unreleased)
 
 - `gif` effect: new fit **crop** - the picture at its own size (1 picture

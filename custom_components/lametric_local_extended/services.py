@@ -478,7 +478,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             {
                 vol.Exclusive("query", "what"): cv.string,
                 vol.Exclusive("category", "what"): vol.In(list(DIVOOM_CATEGORIES)),
-                vol.Optional("sizes", default=["16", "32"]): vol.All(
+                vol.Optional("sizes", default=["16", "32", "64"]): vol.All(
                     cv.ensure_list, [vol.In(["16", "32"])], vol.Length(min=1)
                 ),
                 vol.Optional("animated"): cv.boolean,

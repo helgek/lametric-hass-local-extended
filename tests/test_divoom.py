@@ -80,8 +80,56 @@ def test_format_18_is_a_32x32_animation_of_lzo_frames() -> None:
 
 
 def test_larger_formats_are_refused() -> None:
-    with pytest.raises(ValueError, match="format 26"):
-        divoom.decode(bytes([26, 0, 0, 0]))
+    with pytest.raises(ValueError, match="format 31"):
+        divoom.decode(bytes([31, 0, 0, 0]))
+    # format 26 at 128x128 (8 x 8 tiles)
+    with pytest.raises(ValueError, match="128x128"):
+        divoom.decode(bytes([26]) + struct.pack(">BHBB", 1, 100, 8, 8))
+
+
+def _palette_frame(palette: list[tuple[int, int, int]], indices: list[int]) -> bytes:
+    """A format 26 frame: header, palette, indices packed from the lowest bit."""
+    bits = (len(palette) - 1).bit_length()
+    value = 0
+    for pixel, index in enumerate(indices):
+        value |= index << (pixel * bits)
+    packed = value.to_bytes((len(indices) * bits + 7) // 8, "little")
+    count = len(palette) % 256
+    head = bytes([0xAA, 0, 0, 0, 0, 0x0C, count, 0])
+    return head + b"".join(bytes(c) for c in palette) + packed
+
+
+def test_format_26_is_a_64x64_animation_of_palette_frames() -> None:
+    palette = [(255, 0, 0), (0, 255, 0), (0, 0, 255)]  # 3 colours: 2 bits
+    # pixels in tile order: tile 0 (top left) red, tile 1 green, the rest blue
+    indices = [0] * 256 + [1] * 256 + [2] * (4096 - 512)
+    frame = _palette_frame(palette, indices)
+    solid = bytes([0xAA, 0x0B, 0x00, 0xF4, 0x01, 0x0C, 0x01, 0x00, 9, 8, 7])
+    data = (
+        bytes([26])
+        + struct.pack(">BHBB", 2, 200, 4, 4)
+        + struct.pack(">I", len(frame))
+        + frame
+        + struct.pack(">I", len(solid))
+        + solid
+    )
+    frames = divoom.decode(data)
+    assert len(frames) == 2
+    first, seconds = frames[0]
+    assert first.size == (64, 64) and seconds == 0.2
+    assert first.getpixel((0, 0)) == (255, 0, 0)
+    assert first.getpixel((16, 0)) == (0, 255, 0)  # tile 1 is right of tile 0
+    assert first.getpixel((0, 16)) == (0, 0, 255)
+    assert frames[1][0].getpixel((63, 63)) == (9, 8, 7)
+
+
+def test_format_26_with_256_colours() -> None:
+    palette = [(i, 255 - i, i // 2) for i in range(256)]
+    indices = [i % 256 for i in range(4096)]
+    data = divoom._palette_frame(_palette_frame(palette, indices), 4096)
+    assert data[:3] == bytes(palette[0]) and data[3 * 255 : 3 * 256] == bytes(
+        palette[255]
+    )
 
 
 def test_animated_png_plays_in_the_gif_effect() -> None:
@@ -158,7 +206,7 @@ def test_search_keeps_small_artworks_and_caches(monkeypatch, tmp_path) -> None:
                 "GalleryId": 2,
                 "FileId": "group1/b",
                 "FileName": "Big",
-                "FileSize": 4,
+                "FileSize": 16,
                 "FileType": 3,
             },
             {
@@ -199,7 +247,7 @@ def test_search_keeps_small_artworks_and_caches(monkeypatch, tmp_path) -> None:
     assert len(calls) == 1  # cached
     url, body = calls[0]
     assert url.endswith("/SearchGalleryV3")
-    assert body["Keywords"] == "cat" and body["FileSize"] == 3 and body["Version"] == 19
+    assert body["Keywords"] == "cat" and body["FileSize"] == 7 and body["Version"] == 19
 
 
 def test_rate_limit_answer_is_explained(monkeypatch, tmp_path) -> None:

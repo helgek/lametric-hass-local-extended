@@ -6,9 +6,9 @@ downloaded by its ``FileId``. Endpoints, filters and file formats follow the
 documentation of servoom (https://github.com/fabkury/servoom, Apache 2.0),
 whose decoders build on apixoo (https://github.com/redphx/apixoo, MIT).
 
-Only the small sizes are decoded: 16x16 and 32x32 (formats 8, 9, 17, 18) -
-one artwork pixel is one LED cell of the SKY, and a 16x16 artwork covers
-about two panels. Larger artworks are left out of the searches.
+Decoded sizes: 16x16 and 32x32 (formats 8, 9, 17, 18) and 64x64 (format
+26: a palette per frame, its pixels bit-packed) - one artwork pixel is one
+LED cell of the SKY. Larger artworks are left out of the searches.
 
 The service allows about 30 requests a minute; searches are cached for a
 while and downloaded artworks are kept on disk.
@@ -41,7 +41,8 @@ USER_AGENT = "Aurabox/3.1.10 (iPad; iOS 14.8; Scale/2.00)"
 SOURCE_PREFIX = "divoom:"
 
 # FileSize bits of the gallery filter
-SIZES = {16: 1, 32: 2}
+SIZES = {16: 1, 32: 2, 64: 4}
+ALL_SIZES = tuple(SIZES)
 # Classify ids of the gallery tabs (servoom CLOUD_API.md)
 CATEGORIES = {
     "new": 0,
@@ -168,7 +169,7 @@ class DivoomGallery:
         *,
         query: str | None = None,
         category: str | None = None,
-        sizes: tuple[int, ...] = (16, 32),
+        sizes: tuple[int, ...] = ALL_SIZES,
         animated: bool | None = None,
         popular: bool = True,
         limit: int = 30,
@@ -406,7 +407,63 @@ def decode(data: bytes) -> list[tuple[Image.Image, float]]:
         if not frames:
             raise ValueError("no frames")
         return frames
-    raise ValueError(f"format {kind} is not supported (16x16 and 32x32 only)")
+    if kind == 26:  # 64x64: [frames][speed BE16][rows][columns], per frame
+        # [length BE32] + a palette frame (not encrypted)
+        if len(body) < 5:
+            raise ValueError("header too short")
+        count, speed, rows, columns = unpack(">BHBB", body[:5])
+        if (rows, columns) != (4, 4):
+            raise ValueError(
+                f"format 26 at {columns * 16}x{rows * 16} is not supported"
+            )
+        frames = []
+        position = 5
+        for _ in range(count):
+            if position + 4 > len(body):
+                break
+            (length,) = unpack(">I", body[position : position + 4])
+            position += 4
+            chunk = body[position : position + length]
+            if len(chunk) < length:
+                break
+            position += length
+            frames.append(
+                (_tiles(_palette_frame(chunk, 64 * 64), 4, 4), _seconds(speed))
+            )
+        if not frames:
+            raise ValueError("no frames")
+        return frames
+    raise ValueError(f"format {kind} is not supported (16x16 to 64x64 only)")
+
+
+def _palette_frame(data: bytes, pixels: int) -> bytes:
+    """One frame of format 26 (encoding 0x0C) as RGB, in 16x16 tiles.
+
+    ``[AA][len 2][?][?][0C][colours][?]`` + palette (RGB, ``colours`` entries,
+    0 = 256) + the pixels' palette indices, bit-packed from the lowest bit,
+    with as many bits as the palette needs. After servoom's decoder.
+    """
+    if len(data) == 11 and data[:8] == bytes(
+        [0xAA, 0x0B, 0x00, 0xF4, 0x01, 0x0C, 0x01, 0x00]
+    ):  # one colour
+        return bytes(data[8:11]) * pixels
+    if len(data) < 8 or data[5] != 0x0C:
+        raise ValueError("unknown frame encoding")
+    colours = data[6] or 256
+    bits = (colours - 1).bit_length()  # 1 colour: 0 bits
+    start = 8 + colours * 3
+    palette = data[8:start]
+    out = bytearray(pixels * 3)
+    if bits == 0:
+        return bytes(palette[:3]) * pixels if len(palette) >= 3 else bytes(out)
+    value = int.from_bytes(data[start:], "little")
+    mask = (1 << bits) - 1
+    for pixel in range(pixels):
+        index = (value >> (pixel * bits)) & mask
+        colour = palette[index * 3 : index * 3 + 3]
+        if len(colour) == 3:
+            out[pixel * 3 : pixel * 3 + 3] = colour
+    return bytes(out)
 
 
 def _seconds(speed: int) -> float:

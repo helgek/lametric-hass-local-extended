@@ -203,6 +203,18 @@ class _IconEntity(LaMetricEffectEntity):
         size = self._search.per_page
         return self._matches()[(page - 1) * size : page * size]
 
+    def _numbered(self, icon: GalleryIcon) -> str:
+        """The icon's label with its number in the matches ("12. #87 Smile")."""
+        page = self._page()
+        offset = (min(self._search.page, self._pages()) - 1) * self._search.per_page
+        for index, shown in enumerate(page):
+            if shown.id == icon.id:
+                return f"{offset + index + 1}. {icon.label}"
+        for index, match in enumerate(self._matches()):
+            if match.id == icon.id:
+                return f"{index + 1}. {icon.label}"
+        return icon.label
+
     def _chosen(self) -> GalleryIcon | None:
         choice = self._search.choice
         return self._library.get(choice) if choice is not None else None
@@ -361,7 +373,7 @@ class EffectIconResults(_IconEntity, ImageEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """The icons shown."""
-        return {"icons": [i.label for i in self._page()]}
+        return {"icons": [self._numbered(i) for i in self._page()]}
 
     async def async_image(self) -> bytes | None:
         """The page's icons (animated ones move), as an SVG grid."""
@@ -374,14 +386,14 @@ class EffectIconResults(_IconEntity, ImageEntity):
                 continue
             kind = "gif" if data[:3] == b"GIF" else "png"
             encoded = base64.b64encode(data).decode()
-            images.append((icon.label, f"data:image/{kind};base64,{encoded}"))
+            images.append((self._numbered(icon), f"data:image/{kind};base64,{encoded}"))
         chosen = self._chosen()
         svg = pixel_art_svg(
             images,
             labels=True,
-            selected=chosen.label if chosen else None,
+            selected=self._numbered(chosen) if chosen else None,
             per_row=6 if len(images) <= 36 else 8,
-            label_max=16,
+            label_max=20,
         )
         return None if svg is None else svg.encode()
 
@@ -394,24 +406,24 @@ class EffectIconChoice(_IconEntity, SelectEntity):
     @property
     def options(self) -> list[str]:
         """The icons of the page shown (and the chosen one)."""
-        labels = [i.label for i in self._page()]
+        labels = [self._numbered(i) for i in self._page()]
         chosen = self._chosen()
-        if chosen is not None and chosen.label not in labels:
-            labels.insert(0, chosen.label)
+        if chosen is not None and self._numbered(chosen) not in labels:
+            labels.insert(0, self._numbered(chosen))
         return labels or [NO_ICONS]
 
     @property
     def current_option(self) -> str | None:
         """The chosen icon."""
         chosen = self._chosen()
-        return chosen.label if chosen else None
+        return self._numbered(chosen) if chosen else None
 
     async def async_select_option(self, option: str) -> None:
         """Choose an icon of the page."""
         chosen = self._chosen()
-        if chosen is not None and chosen.label == option:
+        if chosen is not None and self._numbered(chosen) == option:
             return
-        icon = next((i for i in self._page() if i.label == option), None)
+        icon = next((i for i in self._page() if self._numbered(i) == option), None)
         if icon is None:
             raise ServiceValidationError(f"{option} is not on this page")
         self._search.choice = icon.id

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0b60 (unreleased)
+
+- Search results are numbered ("12. …", counted over all pages): the
+  picture library of SKY Effects and the icon library of the Clock and GIFs
+  apps / effects - in the results picture, the choice and its details.
+
 ## 1.0.0b59 (unreleased)
 
 - Flags of the World (`com.lametric.effects.flags`) no longer flashes up at

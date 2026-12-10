@@ -154,6 +154,13 @@ class PictureSearch:
         """The chosen picture."""
         return next((m for m in self.matches if m.key == self.choice), None)
 
+    def numbered(self, picture: LibraryPicture) -> str:
+        """The picture's label with its number in the results ("12. …")."""
+        number = next(
+            (n for n, m in enumerate(self.matches, 1) if m.key == picture.key), 0
+        )
+        return f"{number}. {picture.label}" if number else picture.label
+
 
 def picture_search(hass: HomeAssistant, coordinator: Any) -> PictureSearch:
     """The picture library state of a SKY (kept while Home Assistant runs)."""
@@ -675,7 +682,8 @@ class PictureResultsImage(_LibraryEntity, ImageEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """The pictures shown."""
-        return {"pictures": [p.label for p in self._state.shown()]}
+        state = self._state
+        return {"pictures": [state.numbered(p) for p in state.shown()]}
 
     async def async_image(self) -> bytes | None:
         """The page's pictures (animated ones move), as an SVG grid."""
@@ -698,17 +706,17 @@ class PictureResultsImage(_LibraryEntity, ImageEntity):
         for p in page:
             uri = state.thumbs.get(f"{state.source}:{p.key}")
             if uri is None:
-                images.append((f"… {p.label}", LOADING_URI))
+                images.append((f"… {state.numbered(p)}", LOADING_URI))
             elif uri:
-                images.append((p.label, uri))
+                images.append((state.numbered(p), uri))
         chosen = state.chosen()
         marked = any(p.fits for p in page)
         svg = pixel_art_svg(
             images,
             labels=True,
-            selected=chosen.label if chosen else None,
+            selected=state.numbered(chosen) if chosen else None,
             per_row=6,
-            label_max=16,
+            label_max=20,
             caption=(
                 FIT_CAPTION.get(self.hass.config.language[:2], FIT_CAPTION["en"])
                 if marked
@@ -798,22 +806,22 @@ class PictureChoiceSelect(_LibraryEntity, SelectEntity):
     def options(self) -> list[str]:
         """The pictures of the page shown (and the chosen one)."""
         state = self._state
-        labels = [p.label for p in state.shown()]
+        labels = [state.numbered(p) for p in state.shown()]
         chosen = state.chosen()
-        if chosen is not None and chosen.label not in labels:
-            labels.insert(0, chosen.label)
+        if chosen is not None and state.numbered(chosen) not in labels:
+            labels.insert(0, state.numbered(chosen))
         return labels or [NO_PICTURES]
 
     @property
     def current_option(self) -> str | None:
         """The chosen picture."""
         chosen = self._state.chosen()
-        return chosen.label if chosen else NO_PICTURES
+        return self._state.numbered(chosen) if chosen else NO_PICTURES
 
     async def async_select_option(self, option: str) -> None:
         """Choose a picture of the page."""
         state = self._state
-        picture = next((p for p in state.shown() if p.label == option), None)
+        picture = next((p for p in state.shown() if state.numbered(p) == option), None)
         if picture is None:
             if option == NO_PICTURES:
                 return

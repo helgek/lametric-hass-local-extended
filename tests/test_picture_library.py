@@ -71,6 +71,7 @@ def test_pages_and_choice() -> None:
     assert len(state.shown()) == 3
     state.choice = "25"
     assert state.chosen() is not None and state.chosen().label == "#25"
+    assert state.numbered(state.chosen()) == "26. #25"  # numbered from 1
 
 
 async def test_folder_search(tmp_path: Path) -> None:

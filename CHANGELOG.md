@@ -5,7 +5,8 @@
 - Preview template: a still picture at once when another template is chosen,
   then the animation; uses the layout known already (no new fetch).
 - One name for the preview: the picture is called "Preview template" like its
-  dropdown; the button "Start preview template on SKY".
+  dropdown. The button "Start preview template" is gone (choose the template
+  in "Template" to start it).
 
 ## 1.0.0b41 (unreleased)
 

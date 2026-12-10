@@ -167,9 +167,6 @@
             "stream_reset": {
                 "name": "Reset template"
             },
-            "stream_start_preview": {
-                "name": "Start preview template on SKY"
-            },
             "stream_shuffle": {
                 "name": "Arrange anew"
             }

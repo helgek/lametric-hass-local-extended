@@ -167,9 +167,6 @@
             "stream_reset": {
                 "name": "Vorlage zurücksetzen"
             },
-            "stream_start_preview": {
-                "name": "Vorschau-Vorlage auf SKY starten"
-            },
             "stream_shuffle": {
                 "name": "Neu anordnen"
             }

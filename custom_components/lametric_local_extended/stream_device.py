@@ -1358,7 +1358,6 @@ def stream_buttons(
         StreamStartButton(hass, coordinator),
         StreamStopButton(hass, coordinator),
         StreamResetButton(hass, coordinator),
-        StreamStartPreviewButton(hass, coordinator),
         StreamShuffleButton(hass, coordinator),
     ]
 
@@ -1860,22 +1859,6 @@ class StreamPreviewSelect(StreamEntity, SelectEntity):
         stream_settings(self.coordinator)["preview_template"] = template_name(option)
         self.coordinator.save_stream_custom()
         self.coordinator.async_update_listeners()
-
-
-class StreamStartPreviewButton(StreamEntity, ButtonEntity):
-    """Start the template shown in the preview."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-
-    _key = "start_preview"
-    _attr_icon = "mdi:play-box-outline"
-
-    async def async_press(self) -> None:
-        """Stream the previewed template."""
-        chosen = stream_settings(self.coordinator).get("preview_template")
-        await self._light.async_start_template(
-            chosen if chosen in TEMPLATES else DEFAULT_TEMPLATE
-        )
 
 
 def template_options(coordinator: LaMetricCoordinator, name: str) -> dict[str, Any]:

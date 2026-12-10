@@ -183,8 +183,14 @@ class _IconEntity(LaMetricEffectEntity):
 
     @property
     def available(self) -> bool:
-        """While the app / effect exists on the SKY."""
-        return self._device_online and self._settings is not None
+        """While the app / effect exists and its icon setting applies (e.g.
+        the Clock's face icon only with a face that shows an icon)."""
+        settings = self._settings
+        return (
+            self._device_online
+            and settings is not None
+            and self._field.available_in(settings)
+        )
 
     def _matches(self) -> list[GalleryIcon]:
         return self._library.search(self._search.query)
@@ -416,6 +422,11 @@ class EffectIconUse(_IconEntity, ButtonEntity):
     """Use the chosen icon for the clock face, or add it to the GIFs."""
 
     _attr_icon = "mdi:image-plus"
+
+    @property
+    def available(self) -> bool:
+        """Once an icon is chosen."""
+        return super().available and self._chosen() is not None
 
     async def async_press(self) -> None:
         """Write the chosen icon as the LaMetric app does (with its id)."""

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0b56 (unreleased)
+
+Controls that do nothing in the current state are greyed out:
+
+- SKY Effects: *Picture section horizontal / vertical* only with the fit
+  crop; *Frame seconds* only for a sprite sheet (frame width / height set);
+  *Size* not for a picture with the fit fill.
+- Picture library: *show on SKY* and *save to folder* only with a chosen
+  picture.
+- Clock / GIFs icon library: its entities follow the rules of their setting
+  (as the setting itself, e.g. the Clock's face icon only with a face that
+  shows one); *use* / *add* only with a chosen icon.
+- GIFs folder import: *import* only while the folder can be read and has
+  pictures.
+
 ## 1.0.0b55 (unreleased)
 
 - Picture library: *save to folder* is unavailable (greyed out) while the

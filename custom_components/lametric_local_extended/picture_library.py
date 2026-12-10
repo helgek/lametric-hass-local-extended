@@ -780,6 +780,11 @@ class PictureShowButton(_LibraryEntity, ButtonEntity):
     _key = "picture_show"
     _attr_icon = "mdi:play-box-outline"
 
+    @property
+    def available(self) -> bool:
+        """Once a picture is chosen."""
+        return super().available and self._state.chosen() is not None
+
     async def async_press(self) -> None:
         """In the running picture effect, else with the Pixel art template."""
         picture = self._state.chosen()
@@ -822,8 +827,10 @@ class PictureSaveButton(_LibraryEntity, ButtonEntity):
     @property
     def available(self) -> bool:
         """Not for pictures that are in the folder already (greyed out)."""
-        return super().available and (
-            current_source(self.hass, self._state) != SOURCE_FOLDER
+        return (
+            super().available
+            and current_source(self.hass, self._state) != SOURCE_FOLDER
+            and self._state.chosen() is not None
         )
 
     async def async_press(self) -> None:

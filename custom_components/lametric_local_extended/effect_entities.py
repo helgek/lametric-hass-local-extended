@@ -2187,6 +2187,18 @@ class EffectGifImportButton(_GifFolderEntity, ButtonEntity):
     _attr_icon = "mdi:folder-upload"
     _attr_entity_category = None
 
+    @property
+    def available(self) -> bool:
+        """While the folder can be read and has pictures (as far as the last
+        look at it shows; files are looked at again with every poll)."""
+        state = self._state
+        scan = state.scan
+        return (
+            super().available
+            and state.allowed
+            and (scan is None or (scan.exists and bool(scan.images)))
+        )
+
     async def async_press(self) -> None:
         """Rescan, check the limit and write the new GIF list."""
         await self.coordinator.async_request_refresh()

@@ -1706,6 +1706,11 @@ class StreamFrameSizeNumber(_OptionNumber):
 class StreamFrameSecondsNumber(_OptionNumber):
     """How long each frame of a sprite sheet is shown."""
 
+    @property
+    def available(self) -> bool:
+        """Only for a sprite sheet (frame width / height set)."""
+        return super().available and self._effect_value("sheet") is not None
+
     _key = "frame_seconds"
     _option = "frame_seconds"
     _default = 0.1
@@ -1842,6 +1847,11 @@ class StreamSizeNumber(_ShareNumber):
     _key = "size"
     _option = "size"
     _attr_icon = "mdi:resize"
+
+    @property
+    def available(self) -> bool:
+        """Not for a picture stretched over the panels (fit "fill")."""
+        return super().available and self._effect_value("fit") != "fill"
 
 
 class StreamWindNumber(_OptionNumber):

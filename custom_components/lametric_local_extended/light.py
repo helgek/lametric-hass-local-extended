@@ -429,6 +429,9 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     # gif: a file under /config (or /local/...), an http(s) URL or an icon id
     vol.Optional("gif"): vol.Any(None, vol.Coerce(str)),
     vol.Optional("fit"): vol.In(list(GIF_FITS)),
+    # gif fit "crop": which part of the picture (0 = left / top, 0.5 = middle)
+    vol.Optional("crop_x"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    vol.Optional("crop_y"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
     # gif: a sprite sheet (frames side by side), cut into frames of this size
     vol.Optional("frame_width"): vol.Any(
         None, vol.All(vol.Coerce(int), vol.Range(min=1, max=4096))

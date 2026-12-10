@@ -415,3 +415,26 @@ def test_a_few_large_candles() -> None:
     assert effect._candles is not None and len(effect._candles) == 2
     with pytest.raises(ValueError, match="candle_count"):
         effect.update({"candle_count": 999})
+
+
+def test_gif_crop_shows_the_chosen_part() -> None:
+    from custom_components.lametric_local_extended.sky_gif import GifEffect
+
+    # 200 x 200: left half red, right half blue
+    picture = Image.new("RGB", (200, 200), (255, 0, 0))
+    picture.paste((0, 0, 255), (100, 0, 200, 200))
+    data = io.BytesIO()
+    picture.save(data, "PNG")
+
+    def colours(crop_x: float) -> set:
+        effect = GifEffect(
+            W, H, {"gif_image": data.getvalue(), "fit": "crop", "crop_x": crop_x}
+        )
+        effect.grid = GRID
+        frame = effect.render(1.0)
+        return {c for c in frame.getdata() if c != effect.background}
+
+    assert colours(0.0) == {(255, 0, 0)}
+    assert colours(1.0) == {(0, 0, 255)}
+    with pytest.raises(ValueError):
+        GifEffect(W, H, {"fit": "crop", "crop_y": 2})

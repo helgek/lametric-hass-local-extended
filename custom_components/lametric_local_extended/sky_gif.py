@@ -35,7 +35,7 @@ from .sky_pixels import (
     _positive,
 )
 
-GIF_FITS = ("sprite", "fill", "tile", "panels")
+GIF_FITS = ("sprite", "fill", "tile", "panels", "crop")
 MAX_FRAMES = 200
 MAX_SIDE = 128  # larger pictures are scaled down first
 MIN_COVERAGE = 0.8  # share of a sprite that must land on panels
@@ -140,6 +140,8 @@ class GifEffect(_LayoutEffect):
             "frame_width",
             "frame_height",
             "frame_seconds",
+            "crop_x",
+            "crop_y",
         }
     )
 
@@ -157,6 +159,13 @@ class GifEffect(_LayoutEffect):
             self._data: bytes | None = None
             self.sheet: tuple[int, int] | None = None
             self.frame_seconds = 0.1
+            self.crop = [0.5, 0.5]
+        for index, key in enumerate(("crop_x", "crop_y")):
+            if key in options:
+                value = float(options[key])
+                if not 0 <= value <= 1:
+                    raise ValueError(f"{key} must be between 0 and 1")
+                self.crop[index] = value
         sheet_changed = False
         for key in ("frame_width", "frame_height"):
             if key in options and options[key] is not None:
@@ -302,6 +311,22 @@ class GifEffect(_LayoutEffect):
             for y in range(0, self.height, size[1]):
                 for x in range(0, self.width, size[0]):
                     canvas.alpha_composite(tile, (x, y))
+        elif self.fit == "crop":
+            # at its own size (1 picture pixel = 1 LED cell, times size); the
+            # part at crop_x / crop_y (0 = left / top, 0.5 = middle) over the
+            # panels
+            cx, cy = self.cell
+            size = (
+                max(1, round(picture.width * cx * self.size)),
+                max(1, round(picture.height * cy * self.size)),
+            )
+            x0, y0, x1, y1 = _bounds(geometry.boxes, self.width, self.height)
+            _composite(
+                canvas,
+                picture.resize(size, Image.Resampling.NEAREST),
+                round(x0 + (x1 - x0 - size[0]) * self.crop[0]),
+                round(y0 + (y1 - y0 - size[1]) * self.crop[1]),
+            )
         elif self.fit == "panels":
             for poly, (left, top, right, bottom) in zip(
                 geometry.polygons, geometry.boxes, strict=True
@@ -352,6 +377,17 @@ def _leg(panel: Any) -> float:
     return min(
         math.dist(a, b) for a, b in zip(points, points[1:] + points[:1], strict=True)
     )
+
+
+def _composite(canvas: Image.Image, picture: Image.Image, x: int, y: int) -> None:
+    """Lay ``picture`` on ``canvas`` at (x, y); parts outside are cut off."""
+    left, top = max(0, -x), max(0, -y)
+    right = min(picture.width, canvas.width - x)
+    bottom = min(picture.height, canvas.height - y)
+    if right > left and bottom > top:
+        canvas.alpha_composite(
+            picture.crop((left, top, right, bottom)), (x + left, y + top)
+        )
 
 
 def _bounds(

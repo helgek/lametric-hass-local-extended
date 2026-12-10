@@ -297,6 +297,12 @@
             },
             "stream_picture_page": {
                 "name": "Bildbibliothek: Seite"
+            },
+            "stream_crop_x": {
+                "name": "Bildausschnitt waagrecht"
+            },
+            "stream_crop_y": {
+                "name": "Bildausschnitt senkrecht"
             }
         },
         "select": {
@@ -897,7 +903,7 @@
                     "name": "Bild"
                 },
                 "fit": {
-                    "description": "Effekt gif: sprite, fill, tile oder panels.",
+                    "description": "Effekt gif: sprite, fill, tile, panels oder crop (unskaliert, Ausschnitt nach crop_x / crop_y).",
                     "name": "Einpassen"
                 },
                 "frame_width": {
@@ -967,6 +973,14 @@
                 "fading_pixels": {
                     "description": "Funkel-Ebene.",
                     "name": "Funkelnde Pixel"
+                },
+                "crop_x": {
+                    "name": "Bildausschnitt waagrecht",
+                    "description": "Einpassen crop: welcher Teil des Bildes gezeigt wird, 0 = links, 0,5 = Mitte, 1 = rechts."
+                },
+                "crop_y": {
+                    "name": "Bildausschnitt senkrecht",
+                    "description": "Einpassen crop: welcher Teil des Bildes gezeigt wird, 0 = oben, 0,5 = Mitte, 1 = unten."
                 }
             }
         },
@@ -979,7 +993,7 @@
                     "name": "Bild"
                 },
                 "fit": {
-                    "description": "Effekt gif: sprite, fill, tile oder panels.",
+                    "description": "Effekt gif: sprite, fill, tile, panels oder crop (unskaliert, Ausschnitt nach crop_x / crop_y).",
                     "name": "Einpassen"
                 },
                 "frame_width": {
@@ -1041,6 +1055,14 @@
                 "fading_pixels": {
                     "description": "Funkel-Ebene.",
                     "name": "Funkelnde Pixel"
+                },
+                "crop_x": {
+                    "name": "Bildausschnitt waagrecht",
+                    "description": "Einpassen crop: welcher Teil des Bildes gezeigt wird, 0 = links, 0,5 = Mitte, 1 = rechts."
+                },
+                "crop_y": {
+                    "name": "Bildausschnitt senkrecht",
+                    "description": "Einpassen crop: welcher Teil des Bildes gezeigt wird, 0 = oben, 0,5 = Mitte, 1 = unten."
                 }
             }
         },

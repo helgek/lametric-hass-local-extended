@@ -297,6 +297,12 @@
             },
             "stream_picture_page": {
                 "name": "Picture library: page"
+            },
+            "stream_crop_x": {
+                "name": "Picture section horizontal"
+            },
+            "stream_crop_y": {
+                "name": "Picture section vertical"
             }
         },
         "select": {
@@ -915,7 +921,7 @@
                     "name": "Picture"
                 },
                 "fit": {
-                    "description": "gif effect: sprite, fill, tile or panels.",
+                    "description": "gif effect: sprite, fill, tile, panels or crop (unscaled, the part set by crop_x / crop_y).",
                     "name": "Fit"
                 },
                 "frame_width": {
@@ -985,6 +991,14 @@
                 "fading_pixels": {
                     "description": "Sparkle overlay.",
                     "name": "Fading pixels"
+                },
+                "crop_x": {
+                    "name": "Picture section horizontal",
+                    "description": "Fit crop: which part of the picture is shown, 0 = left, 0.5 = middle, 1 = right."
+                },
+                "crop_y": {
+                    "name": "Picture section vertical",
+                    "description": "Fit crop: which part of the picture is shown, 0 = top, 0.5 = middle, 1 = bottom."
                 }
             }
         },
@@ -997,7 +1011,7 @@
                     "name": "Picture"
                 },
                 "fit": {
-                    "description": "gif effect: sprite, fill, tile or panels.",
+                    "description": "gif effect: sprite, fill, tile, panels or crop (unscaled, the part set by crop_x / crop_y).",
                     "name": "Fit"
                 },
                 "frame_width": {
@@ -1059,6 +1073,14 @@
                 "fading_pixels": {
                     "description": "Sparkle overlay.",
                     "name": "Fading pixels"
+                },
+                "crop_x": {
+                    "name": "Picture section horizontal",
+                    "description": "Fit crop: which part of the picture is shown, 0 = left, 0.5 = middle, 1 = right."
+                },
+                "crop_y": {
+                    "name": "Picture section vertical",
+                    "description": "Fit crop: which part of the picture is shown, 0 = top, 0.5 = middle, 1 = bottom."
                 }
             }
         },

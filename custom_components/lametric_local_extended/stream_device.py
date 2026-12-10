@@ -607,6 +607,8 @@ def stream_numbers(
         StreamFrameSizeNumber(hass, coordinator, "width"),
         StreamFrameSizeNumber(hass, coordinator, "height"),
         StreamFrameSecondsNumber(hass, coordinator),
+        StreamCropNumber(hass, coordinator, "x"),
+        StreamCropNumber(hass, coordinator, "y"),
         StreamColorCyclingNumber(hass, coordinator),
         StreamFpsNumber(hass, coordinator),
     ]
@@ -1506,6 +1508,26 @@ class StreamFitSelect(_OptionSelect):
     _default = "sprite"
     _attr_icon = "mdi:fit-to-screen-outline"
     _attr_options = list(GIF_FITS)
+
+
+class StreamCropNumber(_OptionNumber):
+    """Fit "crop": which part of the picture is shown (0 % left / top,
+    50 % middle, 100 % right / bottom)."""
+
+    _scale = 100
+    _default = 0.5
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+    def __init__(
+        self, hass: HomeAssistant, coordinator: LaMetricCoordinator, axis: str
+    ) -> None:
+        """``axis``: x (horizontal) or y (vertical)."""
+        self._key = self._option = f"crop_{axis}"
+        self._attr_icon = "mdi:arrow-left-right" if axis == "x" else "mdi:arrow-up-down"
+        super().__init__(hass, coordinator)
 
 
 class StreamPictureText(_LiveControl, TextEntity):

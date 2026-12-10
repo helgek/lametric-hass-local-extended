@@ -577,6 +577,23 @@ start_effect:
             - fill
             - tile
             - panels
+            - crop
+    crop_x:
+      required: false
+      example: 0.5
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
+    crop_y:
+      required: false
+      example: 0.5
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
     frame_width:
       required: false
       example: 32
@@ -698,6 +715,23 @@ update_effect:
             - fill
             - tile
             - panels
+            - crop
+    crop_x:
+      required: false
+      example: 0.5
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
+    crop_y:
+      required: false
+      example: 0.5
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
     frame_width:
       required: false
       example: 32

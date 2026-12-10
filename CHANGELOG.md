@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0b47 (unreleased)
+
+- `gif` effect: new fit **crop** - the picture at its own size (1 picture
+  pixel = 1 LED cell, times *size*), and `crop_x` / `crop_y` choose which
+  part lies over the panels (0 = left / top, 0.5 = middle, 1 = right /
+  bottom). For pictures larger than the panels, e.g. 64x64 artworks.
+  SKY Effects entities *Picture section horizontal / vertical*.
+
 ## 1.0.0b46 (unreleased)
 
 - New option under Configure: **Search the Divoom gallery** (off at first).

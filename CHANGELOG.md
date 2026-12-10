@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0b54 (unreleased)
+
+- Picture library: each source keeps its own search. Switching from the
+  Divoom gallery (e.g. "sakura") to the folder no longer filters the
+  folder's file names with those words (the folder starts with all files).
+
 ## 1.0.0b53 (unreleased)
 
 - Picture library, source Folder: pictures copied into (or removed from) the

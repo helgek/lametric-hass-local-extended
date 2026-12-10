@@ -128,6 +128,7 @@ class PictureSearch:
     thumbs: dict[str, str] = field(default_factory=dict)  # key -> data URI
     grid: Any = None  # the SKY's triangle grid (sACN matrix), when known
     fit_cache: dict[tuple[str, float, int], bool] = field(default_factory=dict)
+    queries: dict[str, str] = field(default_factory=dict)  # last words per source
     listeners: list[Callable[[], None]] = field(default_factory=list)
 
     @callback
@@ -281,6 +282,7 @@ async def async_run_search(
     """Search the chosen source; the first match is chosen."""
     state.source = current_source(hass, state)
     state.query = query.strip()
+    state.queries[state.source] = state.query
     state.page = 1
     state.error = None
     state.searched = True
@@ -489,14 +491,19 @@ class PictureSourceSelect(_LibraryEntity, SelectEntity):
         return current_source(self.hass, self._state)
 
     async def async_select_option(self, option: str) -> None:
-        """Search another source with the same words."""
+        """Search another source with the words last used there.
+
+        Each source keeps its own search ("sakura" in the Divoom gallery does
+        not filter the folder's file names).
+        """
         if option not in enabled_sources(self.hass):
             raise ServiceValidationError(f"Unknown source {option}")
         state = self._state
+        state.queries[state.source] = state.query
         state.source = option
         stream_settings(self.coordinator)["picture_source"] = option
         self.coordinator.save_stream_custom()
-        await async_run_search(self.hass, state, state.query)
+        await async_run_search(self.hass, state, state.queries.get(option, ""))
 
 
 class PictureSizeSelect(_LibraryEntity, SelectEntity):

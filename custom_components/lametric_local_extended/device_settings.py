@@ -215,7 +215,7 @@ class SkyTextAnimation(_SkySettingEntity, SelectEntity):
     """How text is shown: Scroll, Typewriter, Word by Word, Word Slide."""
 
     _attr_icon = "mdi:format-text-variant"
-    _attr_entity_category = None
+    _attr_entity_category = EntityCategory.CONFIG
 
     @property
     def available(self) -> bool:
@@ -257,7 +257,7 @@ class SkyTextSpeed(_SkySettingEntity, NumberEntity):
     """Speed of the text animation (only animations that support it)."""
 
     _attr_icon = "mdi:speedometer"
-    _attr_entity_category = None
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min_value = 0
     _attr_native_max_value = 100
     _attr_native_step = 1
@@ -380,7 +380,7 @@ class SkySleepMode(_SkySettingEntity, SelectEntity):
     """Sleep mode: Off, Time-based (start/end) or When dark (light sensor)."""
 
     _attr_icon = "mdi:sleep"
-    _attr_entity_category = None
+    _attr_entity_category = EntityCategory.CONFIG
 
     @property
     def available(self) -> bool:
@@ -424,7 +424,7 @@ class SkySleepTime(_SkySettingEntity, TimeEntity):
     """Start or end of the time-based sleep mode."""
 
     _attr_icon = "mdi:clock-outline"
-    _attr_entity_category = None
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,

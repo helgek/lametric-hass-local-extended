@@ -190,7 +190,7 @@
         },
         "light": {
             "stream_light": {
-                "name": "Stream"
+                "name": "Effect"
             },
             "stream_color": {
                 "name": "Colour {number}"

@@ -28,7 +28,7 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.text import TextEntity
-from homeassistant.const import PERCENTAGE, UnitOfTime
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
@@ -147,7 +147,9 @@ class StreamEntity(LaMetricEntity):
 
 
 class _LiveControl(StreamEntity):
-    """Available while the renderer runs."""
+    """Available while the renderer runs (Configuration on the device page)."""
+
+    _attr_entity_category = EntityCategory.CONFIG
 
     @property
     def available(self) -> bool:
@@ -529,6 +531,8 @@ class StreamStopButton(StreamEntity, ButtonEntity):
 class StreamResetButton(StreamEntity, ButtonEntity):
     """Forget the changes of the running template (its own look again)."""
 
+    _attr_entity_category = EntityCategory.CONFIG
+
     _key = "reset"
     _attr_icon = "mdi:restore"
 
@@ -592,6 +596,8 @@ class StreamLight(StreamEntity, LightEntity):
 
 class StreamMusicPlayerSelect(StreamEntity, SelectEntity):
     """The player whose music the music templates follow (automations read it)."""
+
+    _attr_entity_category = EntityCategory.CONFIG
 
     _key = "music_player"
     _attr_icon = "mdi:speaker"
@@ -1120,6 +1126,8 @@ class StreamWindNumber(_OptionNumber):
 class StreamPreviewSelect(StreamEntity, SelectEntity):
     """The template shown in the template preview (nothing is streamed)."""
 
+    _attr_entity_category = EntityCategory.CONFIG
+
     _key = "preview_template"
     _attr_icon = "mdi:eye-outline"
     _attr_options = list(TEMPLATES)
@@ -1139,6 +1147,8 @@ class StreamPreviewSelect(StreamEntity, SelectEntity):
 
 class StreamStartPreviewButton(StreamEntity, ButtonEntity):
     """Start the template shown in the preview."""
+
+    _attr_entity_category = EntityCategory.CONFIG
 
     _key = "start_preview"
     _attr_icon = "mdi:play-box-outline"

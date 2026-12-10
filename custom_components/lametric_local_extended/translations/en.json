@@ -169,6 +169,12 @@
             },
             "stream_shuffle": {
                 "name": "Arrange anew"
+            },
+            "stream_picture_show": {
+                "name": "Picture library: show on SKY"
+            },
+            "stream_picture_save": {
+                "name": "Picture library: save to folder"
             }
         },
         "image": {
@@ -195,6 +201,9 @@
             },
             "stream_gradient_preset_overview": {
                 "name": "Gradient preset overview (LaMetric)"
+            },
+            "stream_picture_results": {
+                "name": "Picture library: results"
             }
         },
         "light": {
@@ -283,6 +292,9 @@
             },
             "stream_candle_count": {
                 "name": "Candle count (0 = by density)"
+            },
+            "stream_picture_page": {
+                "name": "Picture library: page"
             }
         },
         "select": {
@@ -432,6 +444,12 @@
                     "scattered": "Scattered",
                     "panels": "One per panel"
                 }
+            },
+            "stream_picture_source": {
+                "name": "Picture library: source"
+            },
+            "stream_picture_choice": {
+                "name": "Picture library: choice"
             }
         },
         "sensor": {
@@ -457,6 +475,9 @@
                     "stream": "Stream",
                     "sacn": "sACN"
                 }
+            },
+            "stream_picture_matches": {
+                "name": "Picture library: matches"
             }
         },
         "switch": {
@@ -502,6 +523,12 @@
             },
             "stream_gif": {
                 "name": "Picture"
+            },
+            "stream_picture_search": {
+                "name": "Picture library: search"
+            },
+            "stream_picture_folder": {
+                "name": "Picture library: folder"
             }
         }
     },

@@ -23,6 +23,7 @@ from .device_settings import async_add_sacn_parts
 from .effect_entities import build_effect_entities, effect_settings_enabled
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
+from .picture_library import picture_library_entities
 from .stream_device import stream_buttons
 from .support_dump import async_create_dump
 
@@ -84,7 +85,12 @@ async def async_setup_entry(
         LaMetricButtonEntity(coordinator, description) for description in BUTTONS
     )
     if coordinator.data.model == DeviceModels.SKY:  # the "SKY Effects" device
-        async_add_entities(stream_buttons(hass, coordinator))
+        async_add_entities(
+            [
+                *stream_buttons(hass, coordinator),
+                *picture_library_entities(hass, coordinator, "button"),
+            ]
+        )
 
     if not effect_settings_enabled(config_entry):
         return

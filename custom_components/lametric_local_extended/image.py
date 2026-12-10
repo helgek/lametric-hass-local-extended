@@ -26,6 +26,7 @@ from .effect_entities import (
     effect_settings_enabled,
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
+from .picture_library import picture_library_entities
 from .sky_layout import SkyLayout
 from .sky_mask import render_preview, render_stream_preview
 from .stream_device import (
@@ -71,6 +72,7 @@ async def async_setup_entry(
                 StreamTemplatesOverview(hass, coordinator),
                 StreamTemplatePreview(hass, coordinator),
                 *stream_preset_pictures(hass, coordinator),
+                *picture_library_entities(hass, coordinator, "image"),
             ]
         )
     app_settings = coordinator.app_settings

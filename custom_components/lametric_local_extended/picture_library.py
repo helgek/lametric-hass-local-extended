@@ -1,0 +1,668 @@
+"""Picture library of the SKY Effects device: search, preview, show, import.
+
+The GIFs and Clock apps can search the LaMetric icon gallery (8x8 only) and
+import a folder of 8x8 GIF/PNG files. The SKY Effects' ``gif`` effect is not
+limited to 8x8, so its library searches three sources and keeps any picture
+it can play:
+
+- **LaMetric icons**: the icon gallery (words, or "#87")
+- **Divoom gallery**: 16x16 / 32x32 pixel art of the Divoom app, no account
+  (words; "category:nature"; empty: the recommended artworks)
+- **Folder**: the picture folder (file names), any GIF, PNG / APNG, WebP,
+  JPEG or BMP up to 4 MB, also sprite sheets
+
+Entities ("Picture library: …", on the SKY Effects device):
+
+- **source** (select), **search** (text), **page** (number)
+- **results** (picture): the page in a grid, animated where the picture is
+- **choice** (select): the page's pictures by label
+- **show on SKY** (button): play the chosen picture with the Pixel art
+  template (or in the running picture effect)
+- **save to folder** (button): import the chosen picture into the folder,
+  where it stays available without the internet (Divoom artworks are saved
+  as animated PNG)
+- **folder** (text): the picture folder, ``/config/www/lametric_sky/sky_effects``
+  at first (any folder Home Assistant may read)
+- **matches** (sensor): how many pictures the search finds; errors and the
+  last import in the details
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from homeassistant.components.button import ButtonEntity
+from homeassistant.components.image import ImageEntity
+from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.select import SelectEntity
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.text import TextEntity
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
+from PIL import Image, ImageSequence
+
+from .const import LOGGER
+from .divoom import DivoomArt, divoom_gallery
+from .effect_entities import pixel_art_svg
+from .icon_library import icon_library
+from .picture_source import MAX_BYTES, async_load_picture
+from .stream_device import StreamEntity, stream_settings
+from .stream_templates import TEMPLATES
+
+SOURCE_ICONS = "LaMetric icons"
+SOURCE_DIVOOM = "Divoom gallery"
+SOURCE_FOLDER = "Folder"
+SOURCES = (SOURCE_DIVOOM, SOURCE_ICONS, SOURCE_FOLDER)
+
+PICTURE_SUFFIXES = (".gif", ".png", ".apng", ".webp", ".jpg", ".jpeg", ".bmp")
+PER_PAGE = 24
+THUMB_SIDE = 64  # larger pictures are shown as a still of this size
+THUMB_RAW_BYTES = 48 * 1024  # smaller files are shown as they are (animated)
+DIVOOM_RESULTS = 100
+PIXEL_ART_TEMPLATE = "Pixel art"
+NO_PICTURES = "No pictures"
+
+
+def default_picture_folder(hass: HomeAssistant) -> str:
+    """<config>/www/lametric_sky/sky_effects."""
+    return str(Path(hass.config.path("www", "lametric_sky", "sky_effects")))
+
+
+@dataclass(frozen=True)
+class LibraryPicture:
+    """One match: how it is shown and what the ``gif`` option gets."""
+
+    key: str  # unique within the source
+    label: str
+    source: str  # value for the gif option
+
+
+@dataclass
+class PictureSearch:
+    """What the picture library shows (one per SKY)."""
+
+    folder: str
+    source: str = SOURCE_DIVOOM
+    query: str = ""
+    page: int = 1
+    choice: str | None = None  # LibraryPicture.key
+    matches: list[LibraryPicture] = field(default_factory=list)
+    searching: bool = False
+    searched: bool = False  # a search ran since Home Assistant started
+    error: str | None = None
+    last_saved: str | None = None
+    thumbs: dict[str, str] = field(default_factory=dict)  # key -> data URI
+    listeners: list[Callable[[], None]] = field(default_factory=list)
+
+    @callback
+    def notify(self) -> None:
+        """Tell the library's entities."""
+        for update in list(self.listeners):
+            update()
+
+    def pages(self) -> int:
+        """Pages of the matches."""
+        return max(1, -(-len(self.matches) // PER_PAGE))
+
+    def shown(self) -> list[LibraryPicture]:
+        """The page's pictures."""
+        page = min(self.page, self.pages())
+        return self.matches[(page - 1) * PER_PAGE : page * PER_PAGE]
+
+    def chosen(self) -> LibraryPicture | None:
+        """The chosen picture."""
+        return next((m for m in self.matches if m.key == self.choice), None)
+
+
+def picture_search(hass: HomeAssistant, coordinator: Any) -> PictureSearch:
+    """The picture library state of a SKY (kept while Home Assistant runs)."""
+    state: PictureSearch | None = getattr(coordinator, "picture_search", None)
+    if state is None:
+        saved = stream_settings(coordinator)
+        source = str(saved.get("picture_source") or "")
+        state = PictureSearch(
+            folder=str(saved.get("picture_folder") or default_picture_folder(hass)),
+            source=source if source in SOURCES else SOURCE_DIVOOM,
+        )
+        coordinator.picture_search = state
+    return state
+
+
+# ---------------------------------------------------------------------------
+# searching
+
+
+def _divoom_picture(art: DivoomArt) -> LibraryPicture:
+    kind = "animated" if art.animated else "still"
+    name = art.name or art.file_id.rsplit("/", 1)[-1]
+    return LibraryPicture(
+        key=art.file_id,
+        label=f"{name} ({art.size}×{art.size}, {kind})"[:60],
+        source=art.source,
+    )
+
+
+def scan_pictures(folder: str, query: str) -> list[LibraryPicture]:
+    """Picture files of the folder whose name has every word (blocking)."""
+    path = Path(folder)
+    if not path.is_dir():
+        return []
+    words = query.lower().split()
+    found = []
+    for file in sorted(path.iterdir(), key=lambda f: f.name.lower()):
+        if (
+            not file.is_file()
+            or file.name.startswith(".")
+            or file.suffix.lower() not in PICTURE_SUFFIXES
+        ):
+            continue
+        if all(word in file.name.lower() for word in words):
+            found.append(
+                LibraryPicture(key=file.name, label=file.name, source=str(file))
+            )
+    return found
+
+
+async def async_run_search(
+    hass: HomeAssistant, state: PictureSearch, query: str
+) -> None:
+    """Search the chosen source; the first match is chosen."""
+    state.query = query.strip()
+    state.page = 1
+    state.error = None
+    state.searched = True
+    state.searching = True
+    state.notify()
+    try:
+        if state.source == SOURCE_FOLDER:
+            if not hass.config.is_allowed_path(state.folder):
+                raise ServiceValidationError(
+                    f"Home Assistant may not read {state.folder}"
+                )
+            state.matches = await hass.async_add_executor_job(
+                scan_pictures, state.folder, state.query
+            )
+        elif state.source == SOURCE_ICONS:
+            library = icon_library(hass)
+            await library.async_ensure_loaded()
+            if not library.ready:
+                raise ServiceValidationError(
+                    f"The LaMetric icon gallery is not available: "
+                    f"{library.error or 'not loaded'}"
+                )
+            icons = await library.async_search(state.query)
+            state.matches = [
+                LibraryPicture(key=str(i.id), label=i.label[:60], source=str(i.id))
+                for i in icons
+            ]
+        else:
+            query = state.query
+            category = None
+            if query.lower().startswith("category:"):
+                category, query = query.split(":", 1)[1].strip(), ""
+            elif not query:
+                category = "recommend"
+            arts = await divoom_gallery(hass).async_find(
+                query=query or None, category=category, limit=DIVOOM_RESULTS
+            )
+            state.matches = [_divoom_picture(art) for art in arts]
+    except (HomeAssistantError, OSError) as error:
+        state.matches = []
+        state.error = str(error)
+        raise
+    finally:
+        state.searching = False
+        first = state.shown()
+        state.choice = first[0].key if first else None
+        state.notify()
+
+
+# ---------------------------------------------------------------------------
+# pictures
+
+
+def thumbnail_uri(data: bytes) -> str:
+    """A data URI to show a picture in the results (blocking).
+
+    Small GIF / PNG files are shown as they are (animations play); larger
+    or other pictures as a still of at most THUMB_SIDE pixels.
+    """
+    head = data[:12]
+    if len(data) <= THUMB_RAW_BYTES and (head[:3] == b"GIF" or head[:4] == b"\x89PNG"):
+        kind = "gif" if head[:3] == b"GIF" else "png"
+        return f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
+    with Image.open(io.BytesIO(data)) as picture:
+        frame = next(ImageSequence.Iterator(picture)).convert("RGBA")
+    if max(frame.size) > THUMB_SIDE:
+        frame.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.Resampling.NEAREST)
+    out = io.BytesIO()
+    frame.save(out, "PNG")
+    return f"data:image/png;base64,{base64.b64encode(out.getvalue()).decode()}"
+
+
+async def async_picture_bytes(hass: HomeAssistant, picture: LibraryPicture) -> bytes:
+    """The picture's file (Divoom: animated PNG; icons: GIF / PNG)."""
+    return await async_load_picture(hass, picture.source)
+
+
+async def async_thumbnails(
+    hass: HomeAssistant, state: PictureSearch, pictures: list[LibraryPicture]
+) -> None:
+    """Load the thumbnails still missing (a few at a time)."""
+    limit = asyncio.Semaphore(6)
+
+    async def one(picture: LibraryPicture) -> None:
+        key = f"{state.source}:{picture.key}"
+        if key in state.thumbs:
+            return
+        async with limit:
+            try:
+                data = await async_picture_bytes(hass, picture)
+                state.thumbs[key] = await hass.async_add_executor_job(
+                    thumbnail_uri, data
+                )
+            except (HomeAssistantError, OSError, ValueError) as error:
+                LOGGER.debug("No thumbnail for %s: %s", picture.label, error)
+                state.thumbs[key] = ""
+
+    await asyncio.gather(*(one(p) for p in pictures))
+    # keep the cache small
+    if len(state.thumbs) > 400:
+        for key in list(state.thumbs)[:200]:
+            state.thumbs.pop(key, None)
+
+
+def _suffix(data: bytes) -> str:
+    if data[:3] == b"GIF":
+        return ".gif"
+    if data[:4] == b"\x89PNG":
+        return ".png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    if data[:2] == b"\xff\xd8":
+        return ".jpg"
+    if data[:2] == b"BM":
+        return ".bmp"
+    raise ValueError("not a picture Home Assistant can keep")
+
+
+def save_picture(folder: str, name: str, data: bytes) -> str:
+    """Write a picture into the folder (blocking); its file name."""
+    path = Path(folder)
+    path.mkdir(parents=True, exist_ok=True)
+    stem = slugify(name) or "picture"
+    file = path / f"{stem}{_suffix(data)}"
+    if file.exists() and file.read_bytes() != data:
+        number = 2
+        while (candidate := path / f"{stem}_{number}{file.suffix}").exists():
+            number += 1
+        file = candidate
+    file.write_bytes(data)
+    return file.name
+
+
+# ---------------------------------------------------------------------------
+# entities
+
+
+class _LibraryEntity(StreamEntity):
+    """Base: the SKY's picture library."""
+
+    _attr_entity_category = None
+
+    @property
+    def _state(self) -> PictureSearch:
+        return picture_search(self.hass, self.coordinator)
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the library."""
+        await super().async_added_to_hass()
+        listeners = self._state.listeners
+        update = self._library_update
+        listeners.append(update)
+        self.async_on_remove(lambda: listeners.remove(update))
+
+    @callback
+    def _library_update(self) -> None:
+        self.async_write_ha_state()
+
+
+class PictureSourceSelect(_LibraryEntity, SelectEntity):
+    """Where the library searches."""
+
+    _key = "picture_source"
+    _attr_icon = "mdi:image-multiple"
+    _attr_options = list(SOURCES)
+
+    @property
+    def current_option(self) -> str:
+        """The source."""
+        return self._state.source
+
+    async def async_select_option(self, option: str) -> None:
+        """Search another source with the same words."""
+        if option not in SOURCES:
+            raise ServiceValidationError(f"Unknown source {option}")
+        state = self._state
+        state.source = option
+        stream_settings(self.coordinator)["picture_source"] = option
+        self.coordinator.save_stream_custom()
+        await async_run_search(self.hass, state, state.query)
+
+
+class PictureSearchText(_LibraryEntity, TextEntity, RestoreEntity):
+    """Words to search; Divoom also "category:nature"."""
+
+    _key = "picture_search"
+    _attr_icon = "mdi:magnify"
+    _attr_native_max = 100
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the words (the search runs when something is changed)."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        state = self._state
+        if (
+            last is not None
+            and last.state not in ("unknown", "unavailable")
+            and not state.query
+        ):
+            state.query = last.state
+
+    @property
+    def native_value(self) -> str:
+        """The words."""
+        return self._state.query
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """How to search."""
+        return {
+            "how_to": "LaMetric icons: words or #87 · Divoom gallery: words, "
+            "category:<new, default, character, emoji, daily, nature, icon, "
+            "pattern, season, recommend>, empty = recommended · Folder: part "
+            "of the file name, empty = all"
+        }
+
+    async def async_set_value(self, value: str) -> None:
+        """Search."""
+        await async_run_search(self.hass, self._state, value)
+
+
+class PicturePageNumber(_LibraryEntity, NumberEntity):
+    """Page of the matches (24 each)."""
+
+    _key = "picture_page"
+    _attr_icon = "mdi:book-open-page-variant"
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 1
+    _attr_native_step = 1
+
+    @property
+    def native_max_value(self) -> float:
+        """As many pages as the matches need."""
+        return float(self._state.pages())
+
+    @property
+    def native_value(self) -> float:
+        """Page shown."""
+        return float(min(self._state.page, self._state.pages()))
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Show another page (its first picture chosen)."""
+        state = self._state
+        state.page = max(1, min(int(value), state.pages()))
+        first = state.shown()
+        state.choice = first[0].key if first else None
+        state.notify()
+
+
+class PictureResultsImage(_LibraryEntity, ImageEntity):
+    """The page's pictures in a grid; the chosen one framed."""
+
+    _key = "picture_results"
+    _attr_icon = "mdi:image-search"
+    _attr_content_type = "image/svg+xml"
+
+    def __init__(self, hass: HomeAssistant, coordinator: Any) -> None:
+        """An image entity on the SKY Effects device."""
+        StreamEntity.__init__(self, hass, coordinator)
+        ImageEntity.__init__(self, hass)
+        self._shown: Any = None
+
+    @callback
+    def _library_update(self) -> None:
+        state = self._state
+        shown = (state.source, tuple(p.key for p in state.shown()), state.choice)
+        if shown != self._shown:
+            self._shown = shown
+            self._attr_image_last_updated = dt_util.utcnow()
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Draw the first page."""
+        await super().async_added_to_hass()
+        self._library_update()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The pictures shown."""
+        return {"pictures": [p.label for p in self._state.shown()]}
+
+    async def async_image(self) -> bytes | None:
+        """The page's pictures (animated ones move), as an SVG grid."""
+        state = self._state
+        if not state.searched and not state.searching:
+            # first look after a restart: run the restored search
+            try:
+                await async_run_search(self.hass, state, state.query)
+            except (HomeAssistantError, OSError) as error:
+                LOGGER.debug("Picture library search failed: %s", error)
+        page = state.shown()
+        await async_thumbnails(self.hass, state, page)
+        images = [
+            (p.label, uri)
+            for p in page
+            if (uri := state.thumbs.get(f"{state.source}:{p.key}"))
+        ]
+        chosen = state.chosen()
+        svg = pixel_art_svg(
+            images,
+            labels=True,
+            selected=chosen.label if chosen else None,
+            per_row=6,
+            label_max=16,
+        )
+        return None if svg is None else svg.encode()
+
+
+class PictureChoiceSelect(_LibraryEntity, SelectEntity):
+    """The page's pictures by label."""
+
+    _key = "picture_choice"
+    _attr_icon = "mdi:image-check"
+
+    @property
+    def options(self) -> list[str]:
+        """The pictures of the page shown (and the chosen one)."""
+        state = self._state
+        labels = [p.label for p in state.shown()]
+        chosen = state.chosen()
+        if chosen is not None and chosen.label not in labels:
+            labels.insert(0, chosen.label)
+        return labels or [NO_PICTURES]
+
+    @property
+    def current_option(self) -> str | None:
+        """The chosen picture."""
+        chosen = self._state.chosen()
+        return chosen.label if chosen else NO_PICTURES
+
+    async def async_select_option(self, option: str) -> None:
+        """Choose a picture of the page."""
+        state = self._state
+        picture = next((p for p in state.shown() if p.label == option), None)
+        if picture is None:
+            if option == NO_PICTURES:
+                return
+            raise ServiceValidationError(f"{option} is not on this page")
+        state.choice = picture.key
+        state.notify()
+
+
+class PictureShowButton(_LibraryEntity, ButtonEntity):
+    """Play the chosen picture on the SKY."""
+
+    _key = "picture_show"
+    _attr_icon = "mdi:play-box-outline"
+
+    async def async_press(self) -> None:
+        """In the running picture effect, else with the Pixel art template."""
+        picture = self._state.chosen()
+        if picture is None:
+            raise ServiceValidationError("Choose a picture first")
+        await async_show_picture(self.hass, self.coordinator, picture.source)
+        if self._state.source == SOURCE_ICONS:
+            await icon_library(self.hass).async_mark_used(int(picture.key))
+
+
+async def async_show_picture(
+    hass: HomeAssistant, coordinator: Any, source: str
+) -> None:
+    """Show a picture source with the running picture effect or Pixel art."""
+    light = coordinator.stream_light
+    if light is None:
+        raise HomeAssistantError("The SKY's light is not ready yet")
+    renderer = getattr(light, "active_renderer", None)
+    effect = getattr(renderer, "effect", None)
+    template = coordinator.stream_template
+    if (
+        coordinator.effect_active
+        and "gif" in getattr(effect, "OPTIONS", ())
+        and template in TEMPLATES
+    ):
+        await light._async_update_effect(gif=source)  # noqa: SLF001
+    else:
+        template = PIXEL_ART_TEMPLATE
+        await light.async_start_template(template, overrides={"gif": source})
+    coordinator.stream_custom.setdefault(template, {})["gif"] = source
+    coordinator.save_stream_custom()
+
+
+class PictureSaveButton(_LibraryEntity, ButtonEntity):
+    """Import the chosen picture into the folder."""
+
+    _key = "picture_save"
+    _attr_icon = "mdi:folder-download"
+
+    async def async_press(self) -> None:
+        """Download (or decode) and write it as a file."""
+        state = self._state
+        picture = state.chosen()
+        if picture is None:
+            raise ServiceValidationError("Choose a picture first")
+        if state.source == SOURCE_FOLDER:
+            raise ServiceValidationError("The picture is in the folder already")
+        if not self.hass.config.is_allowed_path(state.folder):
+            raise ServiceValidationError(
+                f"Home Assistant may not write to {state.folder}; use a folder "
+                "below /config or add it to allowlist_external_dirs"
+            )
+        data = await async_picture_bytes(self.hass, picture)
+        if len(data) > MAX_BYTES:
+            raise ServiceValidationError("The picture is larger than 4 MB")
+        name = re.sub(r"\s*\(.*\)$", "", picture.label).lstrip("#")
+        prefix = "divoom" if state.source == SOURCE_DIVOOM else "lametric"
+        file = await self.hass.async_add_executor_job(
+            save_picture, state.folder, f"{prefix} {name} {picture.key[-6:]}", data
+        )
+        state.last_saved = f"{dt_util.now():%Y-%m-%d %H:%M} {file}"
+        state.notify()
+
+
+class PictureFolderText(_LibraryEntity, TextEntity):
+    """The picture folder (source "Folder" and where pictures are saved)."""
+
+    _key = "picture_folder"
+    _attr_icon = "mdi:folder-image"
+    _attr_native_max = 255
+
+    @property
+    def native_value(self) -> str:
+        """Absolute folder path."""
+        return self._state.folder
+
+    async def async_set_value(self, value: str) -> None:
+        """Use another folder (empty = the default folder)."""
+        folder = value.strip().rstrip("/") or default_picture_folder(self.hass)
+        if not folder.startswith("/"):
+            raise ServiceValidationError("Use an absolute path, e.g. /config/www/sky")
+        if not self.hass.config.is_allowed_path(folder):
+            raise ServiceValidationError(
+                f"Home Assistant may not read {folder}; use a folder below "
+                "/config or add it to allowlist_external_dirs"
+            )
+        state = self._state
+        state.folder = folder
+        stream_settings(self.coordinator)["picture_folder"] = folder
+        self.coordinator.save_stream_custom()
+        if state.source == SOURCE_FOLDER:
+            await async_run_search(self.hass, state, state.query)
+        else:
+            state.notify()
+
+
+class PictureMatchesSensor(_LibraryEntity, SensorEntity):
+    """How many pictures the search finds."""
+
+    _key = "picture_matches"
+    _attr_icon = "mdi:image-search-outline"
+    _attr_native_unit_of_measurement = "pictures"
+
+    @property
+    def native_value(self) -> int:
+        """Matches."""
+        return len(self._state.matches)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Search, pages, errors and the last import."""
+        state = self._state
+        chosen = state.chosen()
+        return {
+            "source": state.source,
+            "search": state.query or None,
+            "pages": state.pages(),
+            "searching": state.searching,
+            "chosen": chosen.label if chosen else None,
+            "gif": chosen.source if chosen else None,
+            "error": state.error,
+            "last_saved": state.last_saved,
+            "folder": state.folder,
+            "file_types": ", ".join(PICTURE_SUFFIXES),
+        }
+
+
+def picture_library_entities(
+    hass: HomeAssistant, coordinator: Any, platform: str
+) -> list[Any]:
+    """The library's entities of one platform."""
+    kinds: dict[str, list[type[_LibraryEntity]]] = {
+        "select": [PictureSourceSelect, PictureChoiceSelect],
+        "text": [PictureSearchText, PictureFolderText],
+        "number": [PicturePageNumber],
+        "image": [PictureResultsImage],
+        "button": [PictureShowButton, PictureSaveButton],
+        "sensor": [PictureMatchesSensor],
+    }
+    return [cls(hass, coordinator) for cls in kinds.get(platform, [])]

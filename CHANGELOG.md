@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0b45 (unreleased)
+
+- **Picture library** on the SKY Effects device, like the icon search of the
+  GIFs and Clock apps but for the `gif` effect (not limited to 8x8):
+  - *source*: Divoom gallery (16x16 / 32x32 pixel art, no account; words,
+    `category:<name>`, empty = recommended), LaMetric icons (words or `#87`)
+    or the picture folder (GIF, PNG / APNG, WebP, JPEG, BMP up to 4 MB)
+  - *search*, *page*, *results* (grid, animations play), *choice*
+  - *show on SKY*: plays the chosen picture in the running picture effect,
+    otherwise with the Pixel art template (kept for that template)
+  - *save to folder*: imports the chosen picture into the folder
+    (`/config/www/lametric_sky/sky_effects` at first; Divoom artworks as
+    animated PNG), so it is available without the internet
+  - *folder*, *matches* (errors and the last import in the details)
+
 ## 1.0.0b44 (unreleased)
 
 - Effects by sACN (candles, fire, zones, ...) show the mask chosen in "Mask"

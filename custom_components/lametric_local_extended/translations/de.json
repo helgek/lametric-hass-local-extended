@@ -169,6 +169,12 @@
             },
             "stream_shuffle": {
                 "name": "Neu anordnen"
+            },
+            "stream_picture_show": {
+                "name": "Bildbibliothek: auf dem SKY zeigen"
+            },
+            "stream_picture_save": {
+                "name": "Bildbibliothek: in Ordner speichern"
             }
         },
         "image": {
@@ -195,6 +201,9 @@
             },
             "stream_gradient_preset_overview": {
                 "name": "Verlaufs-Preset Übersicht (LaMetric)"
+            },
+            "stream_picture_results": {
+                "name": "Bildbibliothek: Ergebnisse"
             }
         },
         "light": {
@@ -283,6 +292,9 @@
             },
             "stream_candle_count": {
                 "name": "Anzahl Kerzen (0 = nach Dichte)"
+            },
+            "stream_picture_page": {
+                "name": "Bildbibliothek: Seite"
             }
         },
         "select": {
@@ -423,6 +435,12 @@
                     "scattered": "Verstreut",
                     "panels": "Eine je Panel"
                 }
+            },
+            "stream_picture_source": {
+                "name": "Bildbibliothek: Quelle"
+            },
+            "stream_picture_choice": {
+                "name": "Bildbibliothek: Auswahl"
             }
         },
         "sensor": {
@@ -439,6 +457,9 @@
                     "stream": "Stream",
                     "sacn": "sACN"
                 }
+            },
+            "stream_picture_matches": {
+                "name": "Bildbibliothek: Treffer"
             }
         },
         "switch": {
@@ -484,6 +505,12 @@
             },
             "stream_gif": {
                 "name": "Bild"
+            },
+            "stream_picture_search": {
+                "name": "Bildbibliothek: Suche"
+            },
+            "stream_picture_folder": {
+                "name": "Bildbibliothek: Ordner"
             }
         }
     },

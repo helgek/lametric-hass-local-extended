@@ -227,6 +227,11 @@ def fits_panels(file: Path, mask: Image.Image) -> bool:
     return lit > 0 and on / lit >= MIN_FIT_SHARE
 
 
+def ensure_folder(folder: str) -> None:
+    """Create the picture folder (blocking)."""
+    Path(folder).mkdir(parents=True, exist_ok=True)
+
+
 def scan_pictures(
     folder: str,
     query: str,
@@ -810,6 +815,11 @@ class PictureFolderText(_LibraryEntity, TextEntity):
     _attr_icon = "mdi:folder-image"
     _attr_native_max = 255
 
+    async def async_added_to_hass(self) -> None:
+        """Create the folder, so files can be copied into it."""
+        await super().async_added_to_hass()
+        await _async_create_folder(self.hass, self._state.folder)
+
     @property
     def native_value(self) -> str:
         """Absolute folder path."""
@@ -827,12 +837,23 @@ class PictureFolderText(_LibraryEntity, TextEntity):
             )
         state = self._state
         state.folder = folder
+        await _async_create_folder(self.hass, folder)
         stream_settings(self.coordinator)["picture_folder"] = folder
         self.coordinator.save_stream_custom()
         if state.source == SOURCE_FOLDER:
             await async_run_search(self.hass, state, state.query)
         else:
             state.notify()
+
+
+async def _async_create_folder(hass: HomeAssistant, folder: str) -> None:
+    """Create the picture folder if Home Assistant may write there."""
+    if not hass.config.is_allowed_path(folder):
+        return
+    try:
+        await hass.async_add_executor_job(ensure_folder, folder)
+    except OSError as error:
+        LOGGER.warning("Picture folder %s not created: %s", folder, error)
 
 
 class PictureMatchesSensor(_LibraryEntity, SensorEntity):

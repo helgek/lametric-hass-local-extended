@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0b52 (unreleased)
+
+- Picture library: the picture folder (`/config/www/lametric_sky/sky_effects`
+  at first, or the one set in *Picture library: folder*) is created at
+  start, so pictures can be copied into it right away.
+
 ## 1.0.0b51 (unreleased)
 
 - Picture library: the ✓ is explained in the UI - in the name of

@@ -6,8 +6,9 @@ limited to 8x8, so its library searches three sources and keeps any picture
 it can play:
 
 - **LaMetric icons**: the icon gallery (words, or "#87")
-- **Divoom gallery**: 16x16 / 32x32 / 64x64 pixel art (size chosen) of the Divoom app, no account
-  (words; "category:nature"; empty: the recommended artworks)
+- **Divoom gallery**: 16x16 / 32x32 / 64x64 pixel art (size chosen) of the
+  Divoom app, no account (words; "category:nature"; empty: the recommended
+  artworks)
 - **Folder**: the picture folder (file names), any GIF, PNG / APNG, WebP,
   JPEG or BMP up to 4 MB, also sprite sheets
 

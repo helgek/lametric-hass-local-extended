@@ -438,3 +438,25 @@ def test_gif_crop_shows_the_chosen_part() -> None:
     assert colours(1.0) == {(0, 0, 255)}
     with pytest.raises(ValueError):
         GifEffect(W, H, {"fit": "crop", "crop_y": 2})
+
+
+def test_gif_made_for_the_canvas_is_shown_one_to_one() -> None:
+    from custom_components.lametric_local_extended.sky_gif import GifEffect
+
+    picture = Image.new("RGB", (W, H), (0, 0, 0))
+    for x in range(W):
+        for y in range(H):
+            picture.putpixel((x, y), (x * 2 % 256, y * 3 % 256, 200))
+    data = io.BytesIO()
+    picture.save(data, "PNG")
+    for fit in ("sprite", "fill", "crop", "tile"):
+        effect = GifEffect(W, H, {"gif_image": data.getvalue(), "fit": fit})
+        effect.grid = GRID
+        frame = effect.render(1.0)
+        lit = [
+            (x, y)
+            for x in range(W)
+            for y in range(H)
+            if frame.getpixel((x, y)) != effect.background
+        ]
+        assert lit and all(frame.getpixel(p) == picture.getpixel(p) for p in lit), fit

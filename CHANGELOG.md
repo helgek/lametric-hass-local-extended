@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b49 (unreleased)
+
+- `gif` effect: a picture made for exactly the effect's canvas (e.g. a GIF of
+  the sACN matrix size, 110x74 in the 16-panel example) is shown 1:1 with
+  every fit but `panels`, so animations drawn for one arrangement land on
+  their LEDs also from the picture library ("Show on SKY" uses `sprite`).
+
 ## 1.0.0b48 (unreleased)
 
 - Divoom gallery: **64x64 artworks** too (format 26: a palette per frame,

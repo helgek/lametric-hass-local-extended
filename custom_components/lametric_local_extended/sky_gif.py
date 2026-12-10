@@ -296,7 +296,10 @@ class GifEffect(_LayoutEffect):
         picture = self.frames[index][0]
         canvas = Image.new("RGBA", (self.width, self.height), (*self.background, 255))
         geometry = self.geometry
-        if self.fit == "fill":
+        if picture.size == (self.width, self.height) and self.fit != "panels":
+            # made for exactly this canvas (e.g. the sACN matrix): 1:1
+            canvas.alpha_composite(picture)
+        elif self.fit == "fill":
             x0, y0, x1, y1 = _bounds(geometry.boxes, self.width, self.height)
             canvas.alpha_composite(
                 picture.resize((x1 - x0, y1 - y0), Image.Resampling.NEAREST), (x0, y0)

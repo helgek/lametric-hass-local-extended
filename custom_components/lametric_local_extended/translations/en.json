@@ -168,7 +168,7 @@
                 "name": "Reset template"
             },
             "stream_start_preview": {
-                "name": "Start preview template"
+                "name": "Start preview template on SKY"
             },
             "stream_shuffle": {
                 "name": "Arrange anew"
@@ -188,7 +188,7 @@
                 "name": "Templates overview"
             },
             "stream_template_preview": {
-                "name": "Template preview"
+                "name": "Preview template"
             },
             "stream_color_preset_overview": {
                 "name": "Colors preset: palettes overview"

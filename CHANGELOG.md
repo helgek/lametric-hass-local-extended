@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b42 (unreleased)
+
+- Preview template: a still picture at once when another template is chosen,
+  then the animation; uses the layout known already (no new fetch).
+- One name for the preview: the picture is called "Preview template" like its
+  dropdown; the button "Start preview template on SKY".
+
 ## 1.0.0b41 (unreleased)
 
 - Candles: "Candle count" (0 = by density), larger sizes (a candle can reach

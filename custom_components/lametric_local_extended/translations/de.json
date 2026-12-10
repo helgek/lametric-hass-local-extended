@@ -168,7 +168,7 @@
                 "name": "Vorlage zurücksetzen"
             },
             "stream_start_preview": {
-                "name": "Vorschau-Vorlage starten"
+                "name": "Vorschau-Vorlage auf SKY starten"
             },
             "stream_shuffle": {
                 "name": "Neu anordnen"
@@ -188,7 +188,7 @@
                 "name": "Vorlagen-Übersicht"
             },
             "stream_template_preview": {
-                "name": "Vorlagen-Vorschau"
+                "name": "Vorschau-Vorlage"
             },
             "stream_color_preset_overview": {
                 "name": "Farb-Preset: Paletten-Übersicht"

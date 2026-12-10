@@ -357,6 +357,10 @@ class _TemplatePicture(LaMetricEntity, ImageEntity):
     def _draw(self, layout: SkyLayout, width: int, height: int) -> bytes:
         raise NotImplementedError
 
+    def _draw_still(self, layout: SkyLayout, width: int, height: int) -> bytes | None:
+        """A quick still picture shown while the full one is drawn (None: no)."""
+        return None
+
     async def _async_draw(self) -> None:
         if self._busy:
             return
@@ -365,8 +369,20 @@ class _TemplatePicture(LaMetricEntity, ImageEntity):
             return
         self._busy = True
         try:
-            layout = await self.coordinator.async_get_sky_layout()
+            # the layout known already (fetching it again can take seconds)
+            layout = (
+                self.coordinator.sky_layout
+                or await self.coordinator.async_get_sky_layout()
+            )
             width, height = preview_canvas(self.coordinator)
+            # a still picture at once, then the full picture
+            still = await self.hass.async_add_executor_job(
+                self._draw_still, layout, width, height
+            )
+            if still is not None:
+                self._image = still
+                self._attr_image_last_updated = dt_util.utcnow()
+                self.async_write_ha_state()
             picture = await self.hass.async_add_executor_job(
                 self._draw, layout, width, height
             )
@@ -424,6 +440,16 @@ class StreamTemplatePreview(_TemplatePicture):
     def extra_state_attributes(self) -> dict[str, Any]:
         """The template shown."""
         return {"template": self._name()}
+
+    def _draw_still(self, layout: SkyLayout, width: int, height: int) -> bytes | None:
+        """One frame of the template, shown until the animation is ready."""
+        return render_template_gif(
+            template_options(self.coordinator, self._name()),
+            layout,
+            width,
+            height,
+            seconds=0.1,
+        )
 
     def _draw(self, layout: SkyLayout, width: int, height: int) -> bytes:
         return render_template_gif(

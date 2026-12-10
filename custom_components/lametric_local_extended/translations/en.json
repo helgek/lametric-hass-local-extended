@@ -328,6 +328,8 @@
                     "right": "Right",
                     "up": "Up",
                     "down": "Down",
+                    "diagonal_up": "Diagonal up",
+                    "diagonal_down": "Diagonal down",
                     "bounce": "Back and forth"
                 }
             }

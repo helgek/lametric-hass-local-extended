@@ -342,9 +342,14 @@ def render_stream_preview(
     width: int,
     height: int,
     triangle: bool = True,
+    source: Grid | None = None,
 ) -> bytes:
-    """Draw a streamed frame on the SKY's panels, as a PNG."""
-    image = draw_stream_preview(layout, rgb, width, height, triangle)
+    """Draw a streamed frame on the SKY's panels, as a PNG.
+
+    ``source``: the panels in frame coordinates (an sACN matrix); without
+    it the frame lies over the pixel grid as a stream does.
+    """
+    image = draw_stream_preview(layout, rgb, width, height, triangle, source=source)
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
@@ -356,6 +361,7 @@ def _frame_on_panels(
     grid: Grid,
     polygons: list[list[tuple[float, float]]],
     inner: tuple[int, int],
+    source_grid: Grid | None = None,
 ) -> Image.Image:
     """Every drawn panel showing the part of the frame the SKY gives it.
 
@@ -363,10 +369,13 @@ def _frame_on_panels(
     affinely onto the same panel there (vertices in the same order, as the
     SKY reports them in both grids).
     """
-    source = layout.pixel
-    max_x = max(point.x for panel in source.panels for point in panel.vertexes)
-    max_y = max(point.y for panel in source.panels for point in panel.vertexes)
-    sx, sy = frame.width / max_x, frame.height / max_y
+    source = layout.pixel if source_grid is None else source_grid
+    if source_grid is None:
+        max_x = max(point.x for panel in source.panels for point in panel.vertexes)
+        max_y = max(point.y for panel in source.panels for point in panel.vertexes)
+        sx, sy = frame.width / max_x, frame.height / max_y
+    else:  # already in frame coordinates
+        sx = sy = 1.0
     by_uuid = {panel.uuid: panel for panel in source.panels}
     result = Image.new("RGB", inner)
     for panel, polygon in zip(grid.panels, polygons, strict=True):
@@ -411,6 +420,8 @@ def draw_stream_preview(
     height: int,
     triangle: bool = True,
     extent: int = 608,
+    *,
+    source: Grid | None = None,
 ) -> Image.Image:
     """Draw a streamed frame on the SKY's panels, as a PNG.
 
@@ -445,6 +456,7 @@ def draw_stream_preview(
             grid,
             polygons,
             inner,
+            source,
         )
     else:
         frame = Image.new("RGB", inner, (24, 24, 24))

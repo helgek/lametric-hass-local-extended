@@ -435,15 +435,25 @@ class ZonesEffect(_LayoutEffect):
 # text
 
 
-TEXT_DIRECTIONS = ("left", "right", "up", "down", "bounce")
+TEXT_DIRECTIONS = (
+    "left",
+    "right",
+    "up",
+    "down",
+    "diagonal_up",
+    "diagonal_down",
+    "bounce",
+)
 
 
 class TextEffect(_LayoutEffect):
     """Scrolling text with an optional icon in front.
 
     ``text_direction``: ``left`` (default, right to left), ``right``,
-    ``up``, ``down`` (centred, through the canvas from bottom / top) or
-    ``bounce`` (back and forth; a text that fits rests in the middle).
+    ``up``, ``down`` (centred, through the canvas from bottom / top),
+    ``diagonal_up`` / ``diagonal_down`` (right to left while rising from
+    the bottom / sinking from the top) or ``bounce`` (back and forth; a
+    text that fits rests in the middle).
 
     By default it runs through the widest row of panels (where most light
     is in one line); ``text_position`` (0 = top, 1 = bottom) and
@@ -569,7 +579,15 @@ class TextEffect(_LayoutEffect):
             return frame
         travel = strip.width + self.width
         offset = moved % travel
-        x = self.width - offset if direction == "left" else offset - strip.width
+        x = self.width - offset if direction != "right" else offset - strip.width
+        if direction in ("diagonal_up", "diagonal_down"):
+            share = offset / travel  # 0 entering right .. 1 gone left
+            low, high = self.height, -strip.height
+            if direction == "diagonal_down":
+                low, high = high, low
+            y = low + (high - low) * share
+            frame.paste(strip, (round(x), round(y)))
+            return frame
         frame.paste(strip, (round(x), self._row_top()))
         return frame
 

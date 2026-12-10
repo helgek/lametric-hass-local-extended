@@ -108,6 +108,11 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self.stream_frame: Callable[[], tuple[bytes, int, int, bool] | None] | None = (
             None
         )
+        # the frame of the running sACN effect: (rgb888 data, width, height,
+        # triangle mode, the panels in matrix coordinates) or None
+        self.sacn_frame: (
+            Callable[[], tuple[bytes, int, int, bool, Any] | None] | None
+        ) = None
         # the "SKY Effects" device: the light that streams, what started the
         # stream (template / script / music / night / ...), the template and
         # the renderer's current settings (clock, waves, ...)

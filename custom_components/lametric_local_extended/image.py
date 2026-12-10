@@ -276,8 +276,17 @@ class LaMetricStreamPreview(LaMetricEntity, ImageEntity):
     async def _async_tick(self, _now: Any = None) -> None:
         if self._busy:
             return
-        source = self.coordinator.stream_frame if self.coordinator.streaming else None
-        frame = source() if source is not None else None
+        grid = None
+        sacn = self.coordinator.sacn_frame
+        if self.coordinator.effect_output == "sacn" and sacn is not None:
+            shown = sacn()
+            frame = None if shown is None else shown[:4]
+            grid = None if shown is None else shown[4]
+        else:
+            source = (
+                self.coordinator.stream_frame if self.coordinator.streaming else None
+            )
+            frame = source() if source is not None else None
         data = frame[0] if frame is not None else None
         if data is self._shown or (data is None and self._shown is None):
             return
@@ -287,7 +296,7 @@ class LaMetricStreamPreview(LaMetricEntity, ImageEntity):
             if frame is not None:
                 rgb, width, height, triangle = frame
                 picture = await self.hass.async_add_executor_job(
-                    render_stream_preview, layout, rgb, width, height, triangle
+                    render_stream_preview, layout, rgb, width, height, triangle, grid
                 )
             else:
                 picture = await self.hass.async_add_executor_job(

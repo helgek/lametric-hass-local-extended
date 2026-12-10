@@ -1550,6 +1550,14 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             self._sacn_renderer = None
             raise ServiceValidationError(str(error)) from error
         self.coordinator.effect_output = OUTPUT_SACN
+
+        def _sacn_frame() -> tuple[bytes, int, int, bool, Grid] | None:
+            data = renderer.last_frame
+            if data is None:
+                return None
+            return (data, width, height, matrix.triangle, grid)
+
+        self.coordinator.sacn_frame = _sacn_frame
         self.coordinator.stream_source = SOURCE_SCRIPT
         self.coordinator.stream_template = None
         self.coordinator.stream_controls = _effect_controls(
@@ -1576,6 +1584,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self.hass.async_create_task(self._async_release_dmx())
 
     def _forget_sacn_effect(self) -> None:
+        self.coordinator.sacn_frame = None
         if self.coordinator.effect_output == OUTPUT_SACN:
             self.coordinator.effect_output = None
             self.coordinator.stream_template = None

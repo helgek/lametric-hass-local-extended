@@ -319,6 +319,8 @@
                     "right": "Nach rechts",
                     "up": "Nach oben",
                     "down": "Nach unten",
+                    "diagonal_up": "Diagonal nach oben",
+                    "diagonal_down": "Diagonal nach unten",
                     "bounce": "Hin und her"
                 }
             }

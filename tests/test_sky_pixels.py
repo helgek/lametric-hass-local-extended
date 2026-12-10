@@ -96,6 +96,16 @@ def test_text_runs_up_and_rejects_unknown_directions() -> None:
         effect.update({"text_direction": "sideways"})
 
 
+def test_text_runs_diagonally() -> None:
+    effect = TextEffect(W, H, {"text": "Hi", "text_direction": "diagonal_up"})
+    ys = []
+    for t in (1.0, 2.0, 3.0):
+        frame = effect.render(effect.started + t)
+        rows = [i // W for i, p in enumerate(frame.getdata()) if any(p)]
+        ys.append(min(rows))
+    assert ys[0] > ys[1] > ys[2]  # rising
+
+
 def test_text_letters_take_the_colours_in_turn() -> None:
     colors = [(255, 0, 0), (0, 0, 255)]
     effect = TextEffect(W, H, {"text": "AB", "colors": colors})

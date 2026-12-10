@@ -223,7 +223,8 @@ STREAM_PREVIEW_INTERVAL = timedelta(seconds=2)
 
 
 class LaMetricStreamPreview(LaMetricEntity, ImageEntity):
-    """What the SKY streams right now, drawn on its panels (every 2 s).
+    """Live view: what the SKY shows right now (stream or sACN), drawn on its
+    panels (every 2 s).
 
     Shows frames of the stream renderer and frames sent with
     send_stream_data; without a stream the panels are dark.

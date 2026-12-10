@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0b43 (unreleased)
+
+- The picture of what the SKY shows right now is called "Live view" (it is no
+  preview); on the SKY "Effects live view".
+
 ## 1.0.0b42 (unreleased)
 
 - Preview template: a still picture at once when another template is chosen,

@@ -176,10 +176,10 @@
                 "name": "Layout und Maske"
             },
             "stream_preview": {
-                "name": "Vorschau"
+                "name": "Live-Ansicht"
             },
             "stream_preview_sky": {
-                "name": "Stream-Vorschau"
+                "name": "Effekte Live-Ansicht"
             },
             "stream_templates_overview": {
                 "name": "Vorlagen-Übersicht"

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0b55 (unreleased)
+
+- Picture library: *save to folder* is unavailable (greyed out) while the
+  source is the folder - its pictures are there already.
+
 ## 1.0.0b54 (unreleased)
 
 - Picture library: each source keeps its own search. Switching from the

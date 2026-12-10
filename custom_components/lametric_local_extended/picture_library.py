@@ -819,6 +819,13 @@ class PictureSaveButton(_LibraryEntity, ButtonEntity):
     _key = "picture_save"
     _attr_icon = "mdi:folder-download"
 
+    @property
+    def available(self) -> bool:
+        """Not for pictures that are in the folder already (greyed out)."""
+        return super().available and (
+            current_source(self.hass, self._state) != SOURCE_FOLDER
+        )
+
     async def async_press(self) -> None:
         """Download (or decode) and write it as a file."""
         state = self._state

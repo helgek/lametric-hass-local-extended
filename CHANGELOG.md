@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0b59 (unreleased)
+
+- Flags of the World (`com.lametric.effects.flags`) no longer flashes up at
+  Home Assistant starts, every 5 minutes or after SKY Effects end. Every
+  question to an app (`invoke_action`, e.g. its flag list) brings the app to
+  the screen; the answers are now asked once and kept, also across
+  restarts, until the app's settings page is analysed again (app update or
+  the analysis button). Before, they were asked again at every start (live
+  settings page) and with every full refresh (settings shown by an answer).
+
 ## 1.0.0b58 (unreleased)
 
 - Picture library results stayed empty for some searches: one Divoom

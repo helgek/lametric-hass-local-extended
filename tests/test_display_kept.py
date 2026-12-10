@@ -48,3 +48,27 @@ def test_reading_errors_are_ignored() -> None:
 
     asyncio.run(run())
     owner.show_ref.assert_not_awaited()
+
+
+def test_an_app_is_asked_once() -> None:
+    """Answers of app actions are kept: asking again would show the app."""
+    api = SimpleNamespace(invoke_action=AsyncMock(return_value={"data": [1]}))
+    owner = SimpleNamespace(
+        api=api,
+        action_answers={},
+        read_visible=None,
+        show_ref=None,
+        _async_save_store=AsyncMock(),
+    )
+    owner.display_kept = lambda: SkyAppSettingsCoordinator.display_kept(owner)  # type: ignore[arg-type]
+
+    async def run() -> None:
+        for _ in range(3):
+            answer = await SkyAppSettingsCoordinator._async_action(  # type: ignore[arg-type]
+                owner, "com.lametric.effects.flags", "f1", "settings.flags"
+            )
+            assert answer == {"data": [1]}
+
+    asyncio.run(run())
+    api.invoke_action.assert_awaited_once()
+    assert "com.lametric.effects.flags|settings.flags" in owner.action_answers

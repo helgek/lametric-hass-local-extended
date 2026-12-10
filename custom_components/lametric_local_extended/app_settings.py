@@ -312,6 +312,9 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         self._live_seen: dict[str, str] = {}
         self.live_states: dict[str, dict[tuple[str, ...], ControlState]] = {}
         self.page_answers: dict[str, dict[str, Any]] = {}
+        # answers of app actions ("package|action"), kept across restarts:
+        # asking an app brings it to the screen (Flags of the World)
+        self.action_answers: dict[str, Any] = {}
         # SKY settings of the LaMetric app's device page: text animation,
         # device sharing, sleep mode (read on every poll; the list once)
         self.display: dict[str, Any] | None = None
@@ -364,6 +367,8 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             for package, flags in ((stored or {}).get("flags") or {}).items()
             if isinstance(flags, list) and flags
         }
+        answers = (stored or {}).get("actions")
+        self.action_answers = dict(answers) if isinstance(answers, dict) else {}
         for package, entry in self.analyses.items():
             self._use_analysis(package, entry)
         colors = await self._colors_store.async_load()
@@ -498,6 +503,9 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             return cached
         if self.on_analysis_start is not None:
             self.on_analysis_start(package)
+        # a new analysis asks the app's actions again (once)
+        for key in [k for k in self.action_answers if k.startswith(f"{package}|")]:
+            del self.action_answers[key]
         data = await self._async_page_data(package, page_sources(source))
         try:  # in the helper process (see page_worker)
             result = from_json(
@@ -591,10 +599,7 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             if widget is None:
                 break
             try:
-                async with self.display_kept():
-                    data[f"action:{name}"] = await self.api.invoke_action(
-                        package, widget, name
-                    )
+                data[f"action:{name}"] = await self._async_action(package, widget, name)
             except LaMetricPrivateApiError as error:
                 LOGGER.debug("No answer for %s of %s: %s", name, package, error)
         return data
@@ -678,10 +683,7 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
                 if kind != "action":
                     continue
                 try:
-                    async with self.display_kept():
-                        answers[source] = await self.api.invoke_action(
-                            package, widget, name
-                        )
+                    answers[source] = await self._async_action(package, widget, name)
                 except LaMetricPrivateApiError as error:
                     LOGGER.debug("No answer for %s of %s: %s", name, ref, error)
             if answers:
@@ -714,6 +716,7 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
                 **_pack_presets(self.analyses),
                 "migrations": sorted(self.migrations),
                 "flags": {p: f for p, f in self.flags.items() if f},
+                "actions": self.action_answers,
             }
         )
 
@@ -944,6 +947,19 @@ class SkyAppSettingsCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             return
         LOGGER.debug("Applied settings of %s again now that it is shown", ref)
         self.async_set_updated_data({**(self.data or {}), ref: written})
+
+    async def _async_action(self, package: str, widget: str, name: str) -> Any:
+        """An app action's answer, asked once and then kept (also across
+        restarts) until the app's page is analysed again: every ask brings the
+        app to the screen for a moment."""
+        key = f"{package}|{name}"
+        if key in self.action_answers:
+            return self.action_answers[key]
+        async with self.display_kept():
+            answer = await self.api.invoke_action(package, widget, name)
+        self.action_answers[key] = answer
+        await self._async_save_store()
+        return answer
 
     @asynccontextmanager
     async def display_kept(self) -> AsyncIterator[None]:

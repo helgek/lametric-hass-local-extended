@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0b44 (unreleased)
+
+- Effects by sACN (candles, fire, zones, ...) show the mask chosen in "Mask"
+  and follow when it changes, as streamed effects do.
+
 ## 1.0.0b43 (unreleased)
 
 - The picture of what the SKY shows right now is called "Live view" (it is no

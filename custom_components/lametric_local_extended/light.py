@@ -616,6 +616,9 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         self._sacn_renderer: SkyRenderer | None = None
         self._sacn_effect_name: str | None = None
         self._sacn_grid: Grid | None = None
+        # an sACN effect without its own mask follows "Mask" (as a stream)
+        self._sacn_follows_mask = False
+        self._sacn_mask_id: str | None = None
         self._renderer_effect_name: str | None = None
         # the renderer follows the "Streaming mask" select unless a mask was
         # given to it explicitly; the selection it shows now
@@ -1035,6 +1038,29 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 self._async_follow_mask(renderer, selected),
                 "lametric stream mask",
             )
+        sacn = self._sacn_renderer
+        if (
+            sacn is not None
+            and sacn.running
+            and self._sacn_follows_mask
+            and selected != self._sacn_mask_id
+        ):
+            self._sacn_mask_id = selected
+            self.hass.async_create_task(
+                self._async_follow_sacn_mask(sacn, selected), "lametric sacn mask"
+            )
+
+    async def _async_follow_sacn_mask(
+        self, renderer: SkyRenderer, selected: str | None
+    ) -> None:
+        """Show the newly selected mask on the running sACN effect."""
+        try:
+            cells = await self._async_sacn_mask(selected, renderer.size)
+        except (HomeAssistantError, ValueError) as error:
+            LOGGER.warning("Mask not applied to the sACN effect: %s", error)
+            return
+        if renderer is self._sacn_renderer and renderer.running:
+            renderer.set_mask(cells)
 
     async def _async_follow_mask(
         self, renderer: SkyRenderer, selected: str | None
@@ -1316,6 +1342,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
                 renderer.set_mask(cells)
                 if not sacn:
                     self._renderer_follows_mask = False  # given explicitly
+                else:
+                    self._sacn_follows_mask = False
             if clock is not None or clock_color is not None:
                 renderer.set_clock(
                     renderer.clock if clock is None else clock, clock_color, layout
@@ -1530,6 +1558,11 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         except ValueError as error:
             raise ServiceValidationError(str(error)) from error
         self._sacn_grid = grid
+        # without a mask of its own the effect shows the one chosen in "Mask"
+        self._sacn_follows_mask = mask is None
+        self._sacn_mask_id = self.coordinator.selected_mask_id
+        if mask is None:
+            mask = self._sacn_mask_id
         cells = await self._async_sacn_mask(mask, (width, height))
         layout = await self.coordinator.async_get_sky_layout()
         # the clock is drawn on the pixel grid: where each matrix pixel lies there

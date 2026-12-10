@@ -160,6 +160,8 @@ CONF_PORTAL_KEY: Final = "portal_key"
 CONF_PORTAL_PASSWORD: Final = "portal_password"
 # Search the LaMetric icon gallery (downloads its list from LaMetric's server)
 CONF_ICON_LIBRARY: Final = "icon_library"
+# Search the Divoom gallery (artworks from Divoom's server, no account)
+CONF_DIVOOM_GALLERY: Final = "divoom_gallery"
 # Apps / effects whose Show icon library switch turned it on: their search
 # starts enabled
 CONF_ICON_LIBRARY_APPS: Final = "icon_library_apps"

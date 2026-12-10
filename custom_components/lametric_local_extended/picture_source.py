@@ -21,7 +21,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .divoom import SOURCE_PREFIX, divoom_gallery
-from .icon_library import _read_all, icon_library
+from .icon_library import _read_all, icon_library, icon_library_allowed
 
 MAX_BYTES = 4 * 1024 * 1024
 
@@ -39,6 +39,11 @@ async def async_load_picture(hass: HomeAssistant, source: str) -> bytes:
 
 
 async def _async_icon(hass: HomeAssistant, icon_id: int) -> bytes:
+    if not icon_library_allowed(hass):
+        raise ServiceValidationError(
+            "The LaMetric icon gallery is switched off; switch on 'Search the "
+            "LaMetric icon gallery' under Configure of the integration"
+        )
     library = icon_library(hass)
     await library.async_ensure_loaded()
     icon = library.get(icon_id) if library.ready else None

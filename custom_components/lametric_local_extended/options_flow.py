@@ -21,6 +21,7 @@ from lametric import App, DeviceModels
 
 from .const import (
     CONF_ALL_EFFECTS,
+    CONF_DIVOOM_GALLERY,
     CONF_EFFECT_WIDGETS,
     CONF_ICON_LIBRARY,
     CONF_PORTAL_KEY,
@@ -103,6 +104,7 @@ class LaMetricOptionsFlowHandler(OptionsFlow):
                     user_input, list(effect_choices(coordinator.apps))
                 ),
                 CONF_ICON_LIBRARY: bool(user_input.get(CONF_ICON_LIBRARY)),
+                CONF_DIVOOM_GALLERY: bool(user_input.get(CONF_DIVOOM_GALLERY)),
             }
             if user_input.get(PORTAL_LOGOUT):
                 self.hass.config_entries.async_update_entry(
@@ -145,6 +147,12 @@ class LaMetricOptionsFlowHandler(OptionsFlow):
                     vol.Optional(
                         CONF_ICON_LIBRARY,
                         default=bool(self.config_entry.options.get(CONF_ICON_LIBRARY)),
+                    ): bool,
+                    vol.Optional(
+                        CONF_DIVOOM_GALLERY,
+                        default=bool(
+                            self.config_entry.options.get(CONF_DIVOOM_GALLERY)
+                        ),
                     ): bool,
                     # logged in: log out (back to the device API key);
                     # otherwise: log in like the web portal

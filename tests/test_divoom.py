@@ -124,7 +124,21 @@ def _hass(tmp_path) -> MagicMock:
         return function(*args)
 
     hass.async_add_executor_job = executor
+    # switched on under Configure
+    entry = MagicMock()
+    entry.options = {"divoom_gallery": True}
+    hass.config_entries.async_entries = lambda _domain: [entry]
     return hass
+
+
+async def test_switched_off_gallery_is_refused(tmp_path) -> None:
+    hass = _hass(tmp_path)
+    hass.config_entries.async_entries = lambda _domain: []
+    gallery = divoom.DivoomGallery(hass)
+    with pytest.raises(ServiceValidationError, match="switched off"):
+        await gallery.async_find(query="cat")
+    with pytest.raises(ServiceValidationError, match="switched off"):
+        await gallery.async_picture("divoom:abc")
 
 
 def test_search_keeps_small_artworks_and_caches(monkeypatch, tmp_path) -> None:

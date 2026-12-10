@@ -25,7 +25,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, LOGGER
+from .const import CONF_ICON_LIBRARY, DOMAIN, LOGGER
 
 GALLERY_URL = "https://developer.lametric.com/api/v2/icons"
 PICTURE_PREFIX = "https://developer.lametric.com/content/apps/icon_thumbs/"
@@ -391,3 +391,11 @@ def icon_library(hass: HomeAssistant) -> IconLibrary:
     if library is None:
         library = hass.data[DATA_KEY] = IconLibrary(hass)
     return library
+
+
+def icon_library_allowed(hass: HomeAssistant) -> bool:
+    """Whether a LaMetric entry has the icon library switched on."""
+    return any(
+        entry.options.get(CONF_ICON_LIBRARY)
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    )

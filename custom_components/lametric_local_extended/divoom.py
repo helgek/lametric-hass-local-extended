@@ -33,7 +33,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from PIL import Image
 
-from .const import LOGGER
+from .const import CONF_DIVOOM_GALLERY, DOMAIN, LOGGER
 
 API_URL = "https://appin.divoom-gz.com"
 FILE_URL = "https://f.divoom-gz.com"
@@ -174,6 +174,7 @@ class DivoomGallery:
         limit: int = 30,
     ) -> list[DivoomArt]:
         """Artworks for a search word or a gallery category."""
+        _check_allowed(self.hass)
         if bool(query) == bool(category):
             raise ServiceValidationError("Give either query or category")
         size_mask = sum(SIZES[size] for size in sizes)
@@ -211,6 +212,7 @@ class DivoomGallery:
         ``divoom:search:cat`` and ``divoom:category:nature`` pick one artwork
         at random; the picture is returned as an animated PNG.
         """
+        _check_allowed(self.hass)
         spec = source.removeprefix(SOURCE_PREFIX).strip()
         kind, _, value = spec.partition(":")
         if kind in ("search", "category") and value:
@@ -271,6 +273,22 @@ class DivoomGallery:
             raise ServiceValidationError(f"Divoom artwork {file_id} is too large")
         await self.hass.async_add_executor_job(_write, path, data)
         return data
+
+
+def divoom_allowed(hass: HomeAssistant) -> bool:
+    """Whether a LaMetric entry has the Divoom gallery switched on."""
+    return any(
+        entry.options.get(CONF_DIVOOM_GALLERY)
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    )
+
+
+def _check_allowed(hass: HomeAssistant) -> None:
+    if not divoom_allowed(hass):
+        raise ServiceValidationError(
+            "The Divoom gallery is switched off; switch on 'Search the Divoom "
+            "gallery' under Configure of the integration"
+        )
 
 
 def divoom_gallery(hass: HomeAssistant) -> DivoomGallery:

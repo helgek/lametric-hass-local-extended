@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0b46 (unreleased)
+
+- New option under Configure: **Search the Divoom gallery** (off at first).
+  Only with it on does the integration contact Divoom's server: the source
+  "Divoom gallery" of the picture library, `divoom:` pictures and
+  `find_divoom_art`. Pictures saved to the folder keep working.
+- The LaMetric icons of the picture library (and icon ids as pictures)
+  follow **Search the LaMetric icon gallery** in the same way.
+- The picture library's source list shows only the sources switched on
+  (the folder always).
+
 ## 1.0.0b45 (unreleased)
 
 - **Picture library** on the SKY Effects device, like the icon search of the

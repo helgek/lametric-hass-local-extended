@@ -52,9 +52,9 @@ from homeassistant.util import slugify
 from PIL import Image, ImageSequence
 
 from .const import LOGGER
-from .divoom import DivoomArt, divoom_gallery
+from .divoom import DivoomArt, divoom_allowed, divoom_gallery
 from .effect_entities import pixel_art_svg
-from .icon_library import icon_library
+from .icon_library import icon_library, icon_library_allowed
 from .picture_source import MAX_BYTES, async_load_picture
 from .stream_device import StreamEntity, stream_settings
 from .stream_templates import TEMPLATES
@@ -71,6 +71,22 @@ THUMB_RAW_BYTES = 48 * 1024  # smaller files are shown as they are (animated)
 DIVOOM_RESULTS = 100
 PIXEL_ART_TEMPLATE = "Pixel art"
 NO_PICTURES = "No pictures"
+
+
+def enabled_sources(hass: HomeAssistant) -> list[str]:
+    """The sources switched on under Configure (the folder always)."""
+    sources = []
+    if divoom_allowed(hass):
+        sources.append(SOURCE_DIVOOM)
+    if icon_library_allowed(hass):
+        sources.append(SOURCE_ICONS)
+    return [*sources, SOURCE_FOLDER]
+
+
+def current_source(hass: HomeAssistant, state: PictureSearch) -> str:
+    """The chosen source, or the first one switched on."""
+    sources = enabled_sources(hass)
+    return state.source if state.source in sources else sources[0]
 
 
 def default_picture_folder(hass: HomeAssistant) -> str:
@@ -177,6 +193,7 @@ async def async_run_search(
     hass: HomeAssistant, state: PictureSearch, query: str
 ) -> None:
     """Search the chosen source; the first match is chosen."""
+    state.source = current_source(hass, state)
     state.query = query.strip()
     state.page = 1
     state.error = None
@@ -342,16 +359,20 @@ class PictureSourceSelect(_LibraryEntity, SelectEntity):
 
     _key = "picture_source"
     _attr_icon = "mdi:image-multiple"
-    _attr_options = list(SOURCES)
+
+    @property
+    def options(self) -> list[str]:
+        """The sources switched on under Configure, and the folder."""
+        return enabled_sources(self.hass)
 
     @property
     def current_option(self) -> str:
         """The source."""
-        return self._state.source
+        return current_source(self.hass, self._state)
 
     async def async_select_option(self, option: str) -> None:
         """Search another source with the same words."""
-        if option not in SOURCES:
+        if option not in enabled_sources(self.hass):
             raise ServiceValidationError(f"Unknown source {option}")
         state = self._state
         state.source = option
@@ -462,8 +483,10 @@ class PictureResultsImage(_LibraryEntity, ImageEntity):
     async def async_image(self) -> bytes | None:
         """The page's pictures (animated ones move), as an SVG grid."""
         state = self._state
-        if not state.searched and not state.searching:
-            # first look after a restart: run the restored search
+        if not state.searching and (
+            not state.searched or current_source(self.hass, state) != state.source
+        ):
+            # first look after a restart, or the source was switched off
             try:
                 await async_run_search(self.hass, state, state.query)
             except (HomeAssistantError, OSError) as error:

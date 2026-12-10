@@ -45,7 +45,6 @@ from .const import (
     CONF_APP_WIDGET,
     CONF_CYCLES,
     CONF_DATA,
-    CONF_ICON_LIBRARY,
     CONF_ICON_TYPE,
     CONF_MESSAGE,
     CONF_PRIORITY,
@@ -61,18 +60,10 @@ from .coordinator import LaMetricCoordinator
 from .divoom import CATEGORIES as DIVOOM_CATEGORIES
 from .divoom import divoom_gallery
 from .helpers import async_get_coordinator_by_device_id, async_handle_lametric_call
-from .icon_library import icon_library
+from .icon_library import icon_library, icon_library_allowed
 
 SERVICE_FIND_ICONS = "find_icons"
 SERVICE_FIND_DIVOOM_ART = "find_divoom_art"
-
-
-def icon_library_allowed(hass: HomeAssistant) -> bool:
-    """Whether a LaMetric entry has the icon library switched on."""
-    return any(
-        entry.options.get(CONF_ICON_LIBRARY)
-        for entry in hass.config_entries.async_entries(DOMAIN)
-    )
 
 
 if TYPE_CHECKING:

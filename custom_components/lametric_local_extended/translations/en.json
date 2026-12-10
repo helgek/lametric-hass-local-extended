@@ -66,15 +66,17 @@
                 "data": {
                     "all_effects": "Choose all apps / effects",
                     "effect_widgets": "Apps / effects",
-                    "icon_library": "Search the LaMetric icon gallery (Clock and GIFs)",
+                    "icon_library": "Search the LaMetric icon gallery (Clock, GIFs and the SKY Effects picture library)",
                     "portal_login": "Log in like the SKY's web portal (press a button on the SKY)",
-                    "portal_logout": "Log out of the web portal login (use the device API key again)"
+                    "portal_logout": "Log out of the web portal login (use the device API key again)",
+                    "divoom_gallery": "Search the Divoom gallery (SKY Effects picture library)"
                 },
                 "data_description": {
                     "portal_login": "Gives Home Assistant the same rights as the SKY's web portal, e.g. to change Device Sharing. After saving, press any button on the SKY when asked.",
                     "portal_logout": "Home Assistant goes back to the device API key: Device Sharing becomes read only and the Privacy settings are hidden.",
                     "icon_library": "Adds an icon search to the Clock and GIFs apps / effects: tens of thousands of icons from the LaMetric gallery, as in the LaMetric app. Downloads the gallery's icon list from LaMetric's server (refreshed weekly) and the pictures of the icons shown; everything else stays local.",
-                    "all_effects": "Every installed app / effect gets its device (the list below is then ignored)."
+                    "all_effects": "Every installed app / effect gets its device (the list below is then ignored).",
+                    "divoom_gallery": "Adds the Divoom gallery to the picture library of SKY Effects and allows divoom: pictures and find_divoom_art: thousands of 16x16 / 32x32 pixel-art animations of the Divoom app, no account needed. Searches and the artworks shown or played are downloaded from Divoom's server; saved pictures stay local."
                 }
             },
             "login_password": {

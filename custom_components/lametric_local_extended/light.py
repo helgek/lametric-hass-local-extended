@@ -93,7 +93,13 @@ from .sacn import (
     panel_labels,
     pattern_frame,
 )
-from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS
+from .sky_animations import (
+    ALL_PATTERNS,
+    ANIMATIONS,
+    CANDLE_LAYOUTS,
+    CANDLE_STYLES,
+    DIRECTIONS,
+)
 from .sky_gif import GIF_FITS, GifEffect
 from .sky_gradient import GradientEffect
 from .sky_layout import Grid, render_clock, stream_grid
@@ -401,6 +407,9 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional("text_direction"): vol.In(list(TEXT_DIRECTIONS)),
     vol.Optional("text_color_mode"): vol.In(list(TEXT_COLOR_MODES)),
     vol.Optional("cycle"): bool,
+    vol.Optional("candle_style"): vol.In(list(CANDLE_STYLES)),
+    vol.Optional("candle_layout"): vol.In(list(CANDLE_LAYOUTS)),
+    vol.Optional("shuffle"): vol.Coerce(float),
     vol.Optional("flame_color"): vol.In(
         ["orange", "red", "blue/orange", "blue", "purple", "green"]
     ),

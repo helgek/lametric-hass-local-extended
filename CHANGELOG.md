@@ -16,6 +16,10 @@
   whole text changing), warp direction, density for rain, matrix, shooting
   stars and fireworks, wind for rain and matrix, size for fireworks,
   fireflies and confetti.
+- Candles: pillar candles, tapers, tealights or only flames (or mixed), of
+  different sizes, scattered over the panels (also cut by their edges) or one
+  per panel; density, "Arrange anew" button; new templates Candles
+  (pillars / tapers / tealights / one per panel).
 
 ## 1.0.0b39 (unreleased)
 

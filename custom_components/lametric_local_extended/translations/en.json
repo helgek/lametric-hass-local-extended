@@ -169,6 +169,9 @@
             },
             "stream_start_preview": {
                 "name": "Start preview template"
+            },
+            "stream_shuffle": {
+                "name": "Arrange anew"
             }
         },
         "image": {
@@ -412,6 +415,23 @@
             },
             "stream_gradient_preset": {
                 "name": "Gradient preset (LaMetric)"
+            },
+            "stream_candle_style": {
+                "name": "Candle style",
+                "state": {
+                    "mixed": "Mixed",
+                    "pillar": "Pillar candles",
+                    "taper": "Taper candles",
+                    "tealight": "Tealights",
+                    "flame": "Only flames"
+                }
+            },
+            "stream_candle_layout": {
+                "name": "Candle arrangement",
+                "state": {
+                    "scattered": "Scattered",
+                    "panels": "One per panel"
+                }
             }
         },
         "sensor": {

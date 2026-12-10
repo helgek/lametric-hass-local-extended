@@ -383,3 +383,24 @@ def test_gif_plays_on_the_panels() -> None:
         GifEffect(W, H, {"gif_image": b"not a picture"})
     with pytest.raises(ValueError):
         GifEffect(W, H, {"fit": "stretch"})
+
+
+def test_candles_kinds_sizes_and_arrangements() -> None:
+    from custom_components.lametric_local_extended.sky_animations import CandleEffect
+
+    scattered = CandleEffect(W, H, {"density": 1.0})
+    scattered.grid = GRID
+    assert _lit(scattered.render(100)) > 0
+    candles = scattered._candles
+    assert candles is not None and len(candles) > len(GRID.panels)
+    assert len({c.style for c in candles}) > 1  # mixed kinds
+    assert len({round(c.flame_h, 1) for c in candles}) > 1  # different sizes
+    scattered.update({"shuffle": 1})
+    assert scattered._candles is None  # placed anew with the next frame
+    per_panel = CandleEffect(W, H, {"candle_layout": "panels", "candle_style": "taper"})
+    per_panel.grid = GRID
+    per_panel.render(100)
+    assert len(per_panel._candles) == len(GRID.panels)
+    assert {c.style for c in per_panel._candles} == {"taper"}
+    with pytest.raises(ValueError, match="candle_style"):
+        per_panel.update({"candle_style": "lantern"})

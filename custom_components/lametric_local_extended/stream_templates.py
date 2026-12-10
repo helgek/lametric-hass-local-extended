@@ -244,6 +244,20 @@ TEMPLATES: Final[dict[str, dict[str, Any]]] = {
     "Green fire": {"effect": "fire", "flame_color": "green", "background": (0, 10, 0)},
     "Candles": {"effect": "candle", "flame_color": "orange"},
     "Candles (windy)": {"effect": "candle", "wind": 0.8, "intensity": 0.6},
+    "Candles (pillars)": {
+        "effect": "candle",
+        "candle_style": "pillar",
+        "density": 0.3,
+        "size": 0.6,
+    },
+    "Candles (tapers)": {"effect": "candle", "candle_style": "taper", "density": 0.5},
+    "Candles (tealights)": {
+        "effect": "candle",
+        "candle_style": "tealight",
+        "density": 0.7,
+        "size": 0.4,
+    },
+    "Candles (one per panel)": {"effect": "candle", "candle_layout": "panels"},
     # ---- nature ------------------------------------------------------------
     "Aurora": {"effect": "aurora"},
     "Aurora (pink)": {

@@ -169,6 +169,9 @@
             },
             "stream_start_preview": {
                 "name": "Vorschau-Vorlage starten"
+            },
+            "stream_shuffle": {
+                "name": "Neu anordnen"
             }
         },
         "image": {
@@ -403,6 +406,23 @@
             },
             "stream_gradient_preset": {
                 "name": "Verlaufs-Preset (LaMetric)"
+            },
+            "stream_candle_style": {
+                "name": "Kerzenart",
+                "state": {
+                    "mixed": "Gemischt",
+                    "pillar": "Stumpenkerzen",
+                    "taper": "Stabkerzen",
+                    "tealight": "Teelichter",
+                    "flame": "Nur Flammen"
+                }
+            },
+            "stream_candle_layout": {
+                "name": "Kerzenanordnung",
+                "state": {
+                    "scattered": "Verstreut",
+                    "panels": "Eine je Panel"
+                }
             }
         },
         "sensor": {

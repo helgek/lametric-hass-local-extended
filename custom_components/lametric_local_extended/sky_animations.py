@@ -207,24 +207,94 @@ class _Animation(_LayoutEffect):
 # candle
 
 
+CANDLE_STYLES = ("mixed", "pillar", "taper", "tealight", "flame")
+CANDLE_LAYOUTS = ("scattered", "panels")
+# wax tones the candles are made of (lit by their flames)
+WAX = ((250, 236, 210), (245, 225, 190), (255, 246, 232), (236, 214, 178))
+
+
+def _mix_rgb(first: Color, second: Color, share: float) -> Color:
+    return (
+        round(first[0] + (second[0] - first[0]) * share),
+        round(first[1] + (second[1] - first[1]) * share),
+        round(first[2] + (second[2] - first[2]) * share),
+    )
+
+
+class _Candle:
+    """One candle: where it stands, how it looks, how its flame moves."""
+
+    def __init__(
+        self,
+        rng: random.Random,
+        x: float,
+        base: float,
+        style: str,
+        unit: float,
+        scale: float,
+    ) -> None:
+        self.x, self.base, self.style = x, base, style
+        # body (wax) and flame sizes in pixels, by the style
+        body_h, body_w, flame = {
+            "pillar": (0.45, 0.24, 0.30),
+            "taper": (0.80, 0.08, 0.26),
+            "tealight": (0.09, 0.32, 0.20),
+            "flame": (0.0, 0.0, 0.55),
+        }[style]
+        self.body_h = unit * body_h * scale * rng.uniform(0.85, 1.15)
+        self.body_w = max(1.0, unit * body_w * scale)
+        self.flame_h = unit * flame * scale * rng.uniform(0.85, 1.15)
+        self.flame_w = max(1.2, self.flame_h * 0.22)
+        self.wax = rng.choice(WAX)
+        self.sway = _Wobble(rng, 1.5)
+        self.flick = _Wobble(rng, 3.0)
+
+
 class CandleEffect(_Animation):
-    """A candle flame in every panel; ``intensity`` = flicker, ``wind`` = gusts."""
+    """Candles of different kinds and sizes, freely placed over the panels.
+
+    ``candle_style``: ``mixed`` (default), ``pillar``, ``taper``,
+    ``tealight`` or ``flame`` (only flames); ``candle_layout``:
+    ``scattered`` (anywhere, also cut by the panel edges) or ``panels``
+    (one per panel); ``density`` = how many, ``size`` = how large (each
+    candle varies around it), ``intensity`` = flicker, ``wind`` = gusts.
+    Any ``shuffle`` value places them anew.
+    """
 
     OPTIONS = frozenset(
-        {"colors", "flame_color", "background", "speed", "intensity", "wind", "size"}
+        {
+            "colors",
+            "flame_color",
+            "background",
+            "speed",
+            "intensity",
+            "wind",
+            "size",
+            "density",
+            "candle_style",
+            "candle_layout",
+            "shuffle",
+        }
     )
     COLORS = tuple(FIRE_PALETTES["orange"])
     BACKGROUND = (12, 3, 0)
-    DEFAULTS: Mapping[str, Any] = {"intensity": 0.4, "wind": 0.2, "size": 0.6}
+    DEFAULTS: Mapping[str, Any] = {
+        "intensity": 0.4,
+        "wind": 0.2,
+        "size": 0.5,
+        "density": 0.4,
+        "candle_style": "mixed",
+        "candle_layout": "scattered",
+    }
 
     def setup(self) -> None:
-        """A wobble per flame and per gust."""
-        self._wobbles: list[tuple[_Wobble, _Wobble]] = []
+        """Candles are placed with the first frame."""
+        self._candles: list[_Candle] | None = None
         self._gust = 0.0
         self._gust_dir = 1.0
 
     def configured(self, options: Mapping[str, Any]) -> None:
-        """A flame colour replaces the colours."""
+        """A flame colour replaces the colours; new looks: placed anew."""
         name = options.get("flame_color")
         if name is not None and "colors" not in options:
             if str(name).lower() not in FIRE_PALETTES:
@@ -232,75 +302,172 @@ class CandleEffect(_Animation):
                     f"flame_color must be one of {', '.join(FIRE_PALETTES)}"
                 )
             self.colors = list(FIRE_PALETTES[str(name).lower()])
+        if "candle_style" in options:
+            if options["candle_style"] not in CANDLE_STYLES:
+                raise ValueError(
+                    f"candle_style must be one of {', '.join(CANDLE_STYLES)}"
+                )
+            self.candle_style = options["candle_style"]
+        if "candle_layout" in options:
+            if options["candle_layout"] not in CANDLE_LAYOUTS:
+                raise ValueError(
+                    f"candle_layout must be one of {', '.join(CANDLE_LAYOUTS)}"
+                )
+            self.candle_layout = options["candle_layout"]
+        if {"candle_style", "candle_layout", "density", "size", "shuffle"} & set(
+            options
+        ):
+            self._candles = None
+
+    def _style(self) -> str:
+        if self.candle_style != "mixed":
+            return str(self.candle_style)
+        return self._rng.choices(
+            ("pillar", "taper", "tealight", "flame"), weights=(4, 3, 3, 1)
+        )[0]
+
+    def _place(self) -> list[_Candle]:
+        """Where the candles stand (front ones, lower down, drawn last)."""
+        geometry = self.geometry
+        heights = sorted(y1 - y0 for _, y0, _, y1 in geometry.boxes) or [self.height]
+        unit = heights[len(heights) // 2]  # a panel's height
+        base_scale = 0.45 + 1.1 * self.size
+        candles: list[_Candle] = []
+        if self.candle_layout == "panels":
+            for x0, y0, x1, y1 in geometry.boxes:
+                x = (x0 + x1) / 2 + (x1 - x0) * self._rng.uniform(-0.15, 0.15)
+                base = y0 + (y1 - y0) * self._rng.uniform(0.72, 0.85)
+                scale = base_scale * self._rng.uniform(0.75, 1.2)
+                candles.append(_Candle(self._rng, x, base, self._style(), unit, scale))
+        else:
+            count = max(1, round(len(geometry.boxes) * (0.3 + 2.2 * self.density)))
+            points = geometry.points
+            for _ in range(count):
+                scale = base_scale * self._rng.uniform(0.55, 1.45)
+                candle = _Candle(self._rng, 0, 0, self._style(), unit, scale)
+                # a few tries for a spot where the flame shows and that is
+                # not right on another candle (the wax may be cut off)
+                for _try in range(12):
+                    x, y = self._rng.choice(points)
+                    flame_top = y - candle.body_h - candle.flame_h * 0.8
+                    top = geometry.top[int(x)]
+                    shows = top is None or flame_top >= top - 1
+                    free = all(
+                        abs(c.x - x) > c.body_w + 2 or abs(c.base - y) > 3
+                        for c in candles
+                    )
+                    if shows and free:
+                        break
+                candle.x, candle.base = float(x), float(y)
+                candles.append(candle)
+        candles.sort(key=lambda c: c.base)
+        return candles
 
     def draw(self, dt: float, t: float) -> Image.Image:
-        """Glow, body and core of each flame, softened."""
-        geometry = self.geometry
-        if len(self._wobbles) != len(geometry.boxes):
-            self._wobbles = [
-                (_Wobble(self._rng, 1.5), _Wobble(self._rng, 3.0))
-                for _ in geometry.boxes
-            ]
+        """Glow, wax and flame of each candle, softened."""
+        if self._candles is None:
+            self._candles = self._place()
         # gusts: now and then the flames bend and shrink together
         if self._gust <= 0.01 and self._rng.random() < self.wind * dt * 0.5:
             self._gust = self._rng.uniform(0.5, 1.0) * self.wind
             self._gust_dir = self._rng.choice((-1.0, 1.0))
         self._gust = max(0.0, self._gust - dt * 0.8)
         frame = Image.new("RGB", (self.width, self.height), self.background)
+        glow_layer = Image.new("RGB", frame.size)
+        glow = ImageDraw.Draw(glow_layer)
         draw = ImageDraw.Draw(frame)
         stops = self.colors
-        for (x0, y0, x1, y1), (sway, flick) in zip(
-            geometry.boxes, self._wobbles, strict=True
-        ):
-            pw, ph = x1 - x0, y1 - y0
-            cx = (x0 + x1) / 2
-            base = y0 + ph * 0.78
+        warm = stops[1 if len(stops) > 1 else 0]
+        for candle in self._candles:
             jitter = (
-                flick(t) * self.intensity
+                candle.flick(t) * self.intensity
                 + (self._rng.random() - 0.5) * self.intensity * 0.3
             )
-            height = (
-                ph * (0.25 + 0.45 * self.size) * (1 + 0.25 * jitter - 0.4 * self._gust)
-            )
+            light = 0.75 + 0.25 * jitter
+            top = candle.base - candle.body_h  # where the flame stands
+            height = candle.flame_h * (1 + 0.25 * jitter - 0.4 * self._gust)
             bend = (
-                sway(t) * 0.12 * (0.3 + self.intensity)
-                + self._gust_dir * self._gust * 0.35
-            ) * pw
-            width = max(1.5, pw * (0.10 + 0.10 * self.size))
-            glow = _scaled(stops[1 if len(stops) > 1 else 0], 0.35)
-            draw.ellipse(
+                candle.sway(t) * 0.5 * (0.3 + self.intensity)
+                + self._gust_dir * self._gust * 1.4
+            ) * candle.flame_w
+            # warm light around the flame
+            reach = candle.flame_h * 1.3
+            glow.ellipse(
                 [
-                    cx - width * 2.2,
-                    base - height * 1.1,
-                    cx + width * 2.2,
-                    base + height * 0.25,
+                    candle.x - reach,
+                    top - reach * 1.1,
+                    candle.x + reach,
+                    top + reach * 0.6,
                 ],
-                fill=glow,
+                fill=_scaled(warm, 0.28 * light),
             )
-            for share, w_share, colour in (
-                (1.0, 1.0, _gradient(stops, 0.45)),
-                (0.7, 0.65, _gradient(stops, 0.75)),
-                (0.4, 0.35, _gradient(stops, 1.0)),
-            ):
-                top = base - height * share
-                tip_x = cx + bend * share
-                draw.polygon(
-                    [
-                        (tip_x, top),
-                        (
-                            cx + bend * share * 0.4 + width * w_share,
-                            base - height * share * 0.35,
-                        ),
-                        (cx + width * w_share * 0.7, base),
-                        (cx - width * w_share * 0.7, base),
-                        (
-                            cx + bend * share * 0.4 - width * w_share,
-                            base - height * share * 0.35,
-                        ),
-                    ],
-                    fill=colour,
-                )
-        return frame.filter(ImageFilter.GaussianBlur(0.8))
+            if candle.body_h > 0:
+                self._wax(draw, candle, top, light, _gradient(stops, 0.8))
+            self._flame(draw, candle.x, top, height, candle.flame_w, bend, stops)
+        frame = ImageChops.lighter(
+            frame, glow_layer.filter(ImageFilter.GaussianBlur(3))
+        )
+        return frame.filter(ImageFilter.GaussianBlur(0.6))
+
+    @staticmethod
+    def _wax(
+        draw: ImageDraw.ImageDraw,
+        candle: _Candle,
+        top: float,
+        light: float,
+        tint: Color,
+    ) -> None:
+        """The candle's body in the flame's warm light (brighter at the top)."""
+        half = candle.body_w / 2
+        wax = _mix_rgb(candle.wax, tint, 0.3)
+        lit = _scaled(wax, 0.5 + 0.3 * light)
+        shade = _scaled(wax, 0.25 + 0.12 * light)
+        draw.rectangle([candle.x - half, top, candle.x + half, candle.base], fill=shade)
+        draw.rectangle(
+            [candle.x - half * 0.55, top, candle.x + half * 0.35, candle.base],
+            fill=lit,
+        )
+        rim = max(1.0, candle.body_w * 0.18)
+        draw.ellipse(
+            [candle.x - half, top - rim, candle.x + half, top + rim],
+            fill=_scaled(wax, 0.7 + 0.3 * light),
+        )
+        draw.line([(candle.x, top), (candle.x, top - 1.5)], fill=(30, 20, 15))
+
+    @staticmethod
+    def _flame(
+        draw: ImageDraw.ImageDraw,
+        cx: float,
+        base: float,
+        height: float,
+        width: float,
+        bend: float,
+        stops: list[Color],
+    ) -> None:
+        """Outer flame, inner flame and core."""
+        for share, w_share, colour in (
+            (1.0, 1.0, _gradient(stops, 0.45)),
+            (0.7, 0.65, _gradient(stops, 0.75)),
+            (0.4, 0.35, _gradient(stops, 1.0)),
+        ):
+            top = base - height * share
+            tip_x = cx + bend * share
+            draw.polygon(
+                [
+                    (tip_x, top),
+                    (
+                        cx + bend * share * 0.4 + width * w_share,
+                        base - height * share * 0.35,
+                    ),
+                    (cx + width * w_share * 0.7, base),
+                    (cx - width * w_share * 0.7, base),
+                    (
+                        cx + bend * share * 0.4 - width * w_share,
+                        base - height * share * 0.35,
+                    ),
+                ],
+                fill=colour,
+            )
 
 
 # ---------------------------------------------------------------------------

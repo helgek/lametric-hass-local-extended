@@ -8,6 +8,7 @@ started it. The streaming mask and the previews live here as well.
 
 from __future__ import annotations
 
+from time import monotonic
 from typing import Any, Final
 
 from homeassistant.components.binary_sensor import (
@@ -48,7 +49,14 @@ from .color_presets import (
 from .const import CONF_ICON_LIBRARY, DOMAIN, LOGGER
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
-from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS, PATTERNS
+from .sky_animations import (
+    ALL_PATTERNS,
+    ANIMATIONS,
+    CANDLE_LAYOUTS,
+    CANDLE_STYLES,
+    DIRECTIONS,
+    PATTERNS,
+)
 from .sky_gif import GIF_FITS
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
 from .sky_pixels import TEXT_COLOR_MODES, TEXT_DIRECTIONS
@@ -551,6 +559,8 @@ def stream_selects(
         StreamDirectionSelect(hass, coordinator),
         StreamTextDirectionSelect(hass, coordinator),
         StreamTextColorModeSelect(hass, coordinator),
+        StreamCandleStyleSelect(hass, coordinator),
+        StreamCandleLayoutSelect(hass, coordinator),
         *(StreamColorPresetSelect(hass, coordinator, group) for group in PRESET_GROUPS),
         StreamGradientPresetSelect(hass, coordinator),
         StreamPreviewSelect(hass, coordinator),
@@ -1347,6 +1357,7 @@ def stream_buttons(
         StreamStopButton(hass, coordinator),
         StreamResetButton(hass, coordinator),
         StreamStartPreviewButton(hass, coordinator),
+        StreamShuffleButton(hass, coordinator),
     ]
 
 
@@ -1571,6 +1582,42 @@ class StreamTextColorModeSelect(_OptionSelect):
     _default = "letters"
     _attr_icon = "mdi:format-color-text"
     _attr_options = list(TEXT_COLOR_MODES)
+
+
+class StreamCandleStyleSelect(_OptionSelect):
+    """Kind of candles (mixed, pillars, tapers, tealights, only flames)."""
+
+    _key = "candle_style"
+    _option = "candle_style"
+    _default = "mixed"
+    _attr_icon = "mdi:candle"
+    _attr_options = list(CANDLE_STYLES)
+
+
+class StreamCandleLayoutSelect(_OptionSelect):
+    """Where the candles stand: scattered or one per panel."""
+
+    _key = "candle_layout"
+    _option = "candle_layout"
+    _default = "scattered"
+    _attr_icon = "mdi:scatter-plot-outline"
+    _attr_options = list(CANDLE_LAYOUTS)
+
+
+class StreamShuffleButton(_LiveControl, ButtonEntity):
+    """Place the candles anew."""
+
+    _key = "shuffle"
+    _attr_icon = "mdi:shuffle-variant"
+
+    @property
+    def available(self) -> bool:
+        """For effects that can be placed anew."""
+        return super().available and self._effect_takes("shuffle")
+
+    async def async_press(self) -> None:
+        """A new arrangement (not kept for the template)."""
+        await self._light._async_update_effect(shuffle=monotonic())  # noqa: SLF001
 
 
 class StreamBarsNumber(_OptionNumber):

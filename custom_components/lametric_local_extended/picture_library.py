@@ -129,6 +129,10 @@ class PictureSearch:
     grid: Any = None  # the SKY's triangle grid (sACN matrix), when known
     fit_cache: dict[tuple[str, float, int], bool] = field(default_factory=dict)
     queries: dict[str, str] = field(default_factory=dict)  # last words per source
+    loading_done: int = 0  # previews of the page loaded so far
+    loading_total: int = 0  # previews of the page being loaded (0: none)
+    loading_task: Any = None
+    loading_key: Any = None
     listeners: list[Callable[[], None]] = field(default_factory=list)
 
     @callback
@@ -333,6 +337,7 @@ async def async_run_search(
         first = state.shown()
         state.choice = first[0].key if first else None
         state.notify()
+    start_thumbnails(hass, state)
 
 
 async def async_refresh_folder(hass: HomeAssistant, state: PictureSearch) -> None:
@@ -362,6 +367,7 @@ async def async_refresh_folder(hass: HomeAssistant, state: PictureSearch) -> Non
         first = state.shown()
         state.choice = first[0].key if first else None
     state.notify()
+    start_thumbnails(hass, state)
 
 
 # ---------------------------------------------------------------------------
@@ -395,13 +401,15 @@ async def async_picture_bytes(hass: HomeAssistant, picture: LibraryPicture) -> b
 async def async_thumbnails(
     hass: HomeAssistant, state: PictureSearch, pictures: list[LibraryPicture]
 ) -> None:
-    """Load the thumbnails still missing (a few at a time)."""
+    """Load the thumbnails still missing (a few at a time), counting progress."""
     limit = asyncio.Semaphore(6)
+    missing = [p for p in pictures if f"{state.source}:{p.key}" not in state.thumbs]
+    state.loading_done, state.loading_total = 0, len(missing)
+    if missing:
+        state.notify()
 
     async def one(picture: LibraryPicture) -> None:
         key = f"{state.source}:{picture.key}"
-        if key in state.thumbs:
-            return
         async with limit:
             try:
                 data = await async_picture_bytes(hass, picture)
@@ -411,12 +419,33 @@ async def async_thumbnails(
             except (HomeAssistantError, OSError, ValueError) as error:
                 LOGGER.debug("No thumbnail for %s: %s", picture.label, error)
                 state.thumbs[key] = ""
+        state.loading_done += 1
+        state.notify()
 
-    await asyncio.gather(*(one(p) for p in pictures))
+    try:
+        await asyncio.gather(*(one(p) for p in missing))
+    finally:
+        state.loading_done = state.loading_total = 0
+        if missing:
+            state.notify()
     # keep the cache small
     if len(state.thumbs) > 400:
         for key in list(state.thumbs)[:200]:
             state.thumbs.pop(key, None)
+
+
+def start_thumbnails(hass: HomeAssistant, state: PictureSearch) -> Any:
+    """Load the page's previews in the background (one task per page)."""
+    page = state.shown()
+    key = (state.source, tuple(p.key for p in page))
+    task = state.loading_task
+    if task is not None and not task.done() and state.loading_key == key:
+        return task
+    state.loading_key = key
+    state.loading_task = hass.async_create_background_task(
+        async_thumbnails(hass, state, page), "lametric picture previews"
+    )
+    return state.loading_task
 
 
 def _suffix(data: bytes) -> str:
@@ -601,6 +630,7 @@ class PicturePageNumber(_LibraryEntity, NumberEntity):
         first = state.shown()
         state.choice = first[0].key if first else None
         state.notify()
+        start_thumbnails(self.hass, state)
 
 
 class PictureResultsImage(_LibraryEntity, ImageEntity):
@@ -647,7 +677,7 @@ class PictureResultsImage(_LibraryEntity, ImageEntity):
             except (HomeAssistantError, OSError) as error:
                 LOGGER.debug("Picture library search failed: %s", error)
         page = state.shown()
-        await async_thumbnails(self.hass, state, page)
+        await asyncio.shield(start_thumbnails(self.hass, state))
         images = [
             (p.label, uri)
             for p in page
@@ -958,6 +988,61 @@ class PictureMatchesSensor(_LibraryEntity, SensorEntity):
         }
 
 
+STATUS_TEXT = {
+    "en": {
+        "searching": "Searching {source} …",
+        "loading": "Loading previews {done} / {total}",
+        "error": "Error: {error}",
+        "ready": "Ready · {count} pictures",
+        "empty": "No pictures",
+    },
+    "de": {
+        "searching": "Suche in {source} …",
+        "loading": "Lade Vorschaubilder {done} / {total}",
+        "error": "Fehler: {error}",
+        "ready": "Fertig · {count} Bilder",
+        "empty": "Keine Bilder",
+    },
+}
+
+
+class PictureStatusSensor(_LibraryEntity, SensorEntity):
+    """What the library is doing: searching, loading previews (with
+    progress), ready or an error."""
+
+    _key = "picture_status"
+    _attr_icon = "mdi:progress-download"
+
+    @property
+    def native_value(self) -> str:
+        """The library's state, in Home Assistant's language."""
+        texts = STATUS_TEXT.get(self.hass.config.language[:2], STATUS_TEXT["en"])
+        state = self._state
+        if state.searching:
+            return texts["searching"].format(source=state.source)
+        if state.loading_total:
+            return texts["loading"].format(
+                done=state.loading_done, total=state.loading_total
+            )
+        if state.error:
+            return texts["error"].format(error=state.error)[:250]
+        if not state.matches:
+            return texts["empty"]
+        return texts["ready"].format(count=len(state.matches))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Progress as numbers."""
+        state = self._state
+        total = state.loading_total
+        return {
+            "searching": state.searching,
+            "previews_loaded": state.loading_done if total else None,
+            "previews_total": total or None,
+            "progress": round(100 * state.loading_done / total) if total else None,
+        }
+
+
 def picture_library_entities(
     hass: HomeAssistant, coordinator: Any, platform: str
 ) -> list[Any]:
@@ -968,6 +1053,6 @@ def picture_library_entities(
         "number": [PicturePageNumber],
         "image": [PictureResultsImage, PictureTemplateImage],
         "button": [PictureShowButton, PictureSaveButton],
-        "sensor": [PictureMatchesSensor],
+        "sensor": [PictureMatchesSensor, PictureStatusSensor],
     }
     return [cls(hass, coordinator) for cls in kinds.get(platform, [])]

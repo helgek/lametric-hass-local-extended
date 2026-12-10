@@ -492,6 +492,9 @@
             },
             "stream_picture_matches": {
                 "name": "Picture library: matches"
+            },
+            "stream_picture_status": {
+                "name": "Picture library: status"
             }
         },
         "switch": {

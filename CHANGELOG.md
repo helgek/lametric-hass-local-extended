@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0b57 (unreleased)
+
+- Picture library: new sensor **Picture library: status** - "Searching
+  Divoom gallery …", "Loading previews 7 / 24", "Ready · 24 pictures" or the
+  error (English / German), with the progress in % in its details.
+- The previews of a page are loaded in the background right after a search
+  or page change (not only when the results picture is opened), so they are
+  often ready before the picture is looked at.
+
 ## 1.0.0b56 (unreleased)
 
 Controls that do nothing in the current state are greyed out:

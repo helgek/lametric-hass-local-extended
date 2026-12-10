@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0b53 (unreleased)
+
+- Picture library, source Folder: pictures copied into (or removed from) the
+  folder show up by themselves with the next poll (about every 12 s); page
+  and choice stay. No import step is needed.
+
 ## 1.0.0b52 (unreleased)
 
 - Picture library: the picture folder (`/config/www/lametric_sky/sky_effects`

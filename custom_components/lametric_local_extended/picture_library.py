@@ -333,6 +333,35 @@ async def async_run_search(
         state.notify()
 
 
+async def async_refresh_folder(hass: HomeAssistant, state: PictureSearch) -> None:
+    """Look at the folder again (new or removed files); page and choice stay."""
+    if (
+        state.source != SOURCE_FOLDER
+        or state.searching
+        or not state.searched
+        or not hass.config.is_allowed_path(state.folder)
+    ):
+        return
+    state.searching = True
+    try:
+        matches = await hass.async_add_executor_job(
+            scan_pictures, state.folder, state.query, state.grid, state.fit_cache
+        )
+    except OSError as error:
+        LOGGER.debug("Picture folder not read: %s", error)
+        return
+    finally:
+        state.searching = False
+    if matches == state.matches:
+        return
+    state.matches = matches
+    state.page = min(state.page, state.pages())
+    if state.chosen() is None:
+        first = state.shown()
+        state.choice = first[0].key if first else None
+    state.notify()
+
+
 # ---------------------------------------------------------------------------
 # pictures
 
@@ -862,6 +891,23 @@ class PictureMatchesSensor(_LibraryEntity, SensorEntity):
     _key = "picture_matches"
     _attr_icon = "mdi:image-search-outline"
     _attr_native_unit_of_measurement = "pictures"
+
+    _refreshing = False
+
+    def _handle_coordinator_update(self) -> None:
+        """With every poll: look for pictures copied into the folder."""
+        super()._handle_coordinator_update()
+        if not self._refreshing and self.hass is not None:
+            self._refreshing = True
+            self.hass.async_create_background_task(
+                self._async_refresh(), "lametric picture folder"
+            )
+
+    async def _async_refresh(self) -> None:
+        try:
+            await async_refresh_folder(self.hass, self._state)
+        finally:
+            self._refreshing = False
 
     @property
     def native_value(self) -> int:

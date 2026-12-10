@@ -115,3 +115,24 @@ def test_pictures_made_for_the_panels_are_marked_and_first(tmp_path: Path) -> No
         "c_everywhere.gif",
     ]
     assert found[0].fits and not found[1].fits
+
+
+async def test_folder_refresh_finds_new_files(tmp_path: Path) -> None:
+    from custom_components.lametric_local_extended.picture_library import (
+        async_refresh_folder,
+    )
+
+    (tmp_path / "a.gif").write_bytes(_gif())
+    hass = MagicMock()
+    hass.config.is_allowed_path = lambda _p: True
+
+    async def run(func, *args):  # type: ignore[no-untyped-def]
+        return func(*args)
+
+    hass.async_add_executor_job = run
+    state = PictureSearch(folder=str(tmp_path), source=SOURCE_FOLDER)
+    await async_run_search(hass, state, "")
+    (tmp_path / "b.gif").write_bytes(_gif())
+    await async_refresh_folder(hass, state)
+    assert [p.label for p in state.matches] == ["a.gif", "b.gif"]
+    assert state.choice == "a.gif"  # the choice stays

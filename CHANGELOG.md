@@ -3,7 +3,7 @@
 ## 1.0.0b43 (unreleased)
 
 - The picture of what the SKY shows right now is called "Live view" (it is no
-  preview); on the SKY "Effects live view".
+  preview), on SKY Effects and on the SKY.
 
 ## 1.0.0b42 (unreleased)
 

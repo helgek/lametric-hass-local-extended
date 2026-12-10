@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0b39 (unreleased)
+
+- SKY Effects: new sensor "Active output" (off / stream / sACN).
+- SKY Effects: "Clock colour (custom)" light for any clock colour; the clock
+  colour select shows "Custom" for it.
+- Text effect: "Text direction" (left, right, up, down, back and forth) and
+  several colours (the letters take them in turn).
+- SKY Effects: 19 colour slots as the apps (1-10 enabled, 11-19 disabled).
+- The icon number is unavailable without the icon library.
+- Template preview: drawn again when the template changed while drawing.
+
 ## 1.0.0b37 (unreleased)
 
 - The SKY light shows `effect_output` also while an sACN effect runs.

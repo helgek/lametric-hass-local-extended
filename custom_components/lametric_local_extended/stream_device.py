@@ -25,7 +25,7 @@ from homeassistant.components.light import (
 )
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.components.select import SelectEntity
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.text import TextEntity
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
@@ -35,17 +35,19 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import DOMAIN, LOGGER
+from .const import CONF_ICON_LIBRARY, DOMAIN, LOGGER
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS, PATTERNS
 from .sky_gif import GIF_FITS
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
+from .sky_pixels import TEXT_DIRECTIONS
 from .stream_templates import TEMPLATE_OFF, TEMPLATE_OPTIONS, TEMPLATES
 
 SETTINGS_KEY: Final = "_settings"  # not a template: music player, last template
 DEFAULT_TEMPLATE: Final = "Starry sky"
-COLOR_SLOTS: Final = 6
+COLOR_SLOTS: Final = 19  # as the apps: 1-10 enabled, 11-19 disabled
+COLOR_SLOTS_ENABLED: Final = 10
 
 STREAM_DEVICE_SUFFIX: Final = "stream"
 
@@ -60,6 +62,7 @@ CLOCK_COLORS: Final[dict[str, tuple[int, int, int] | None]] = {
     "Pink": (255, 40, 150),
     "Dim amber": (70, 25, 0),
 }
+CLOCK_CUSTOM: Final = "Custom"
 
 
 def stream_device_info(
@@ -241,21 +244,28 @@ class StreamClockColorSelect(_LiveControl, SelectEntity):
 
     _key = "clock_color"
     _attr_icon = "mdi:clock-digital"
-    _attr_options = list(CLOCK_COLORS)
+    _attr_options = [*CLOCK_COLORS, CLOCK_CUSTOM]
 
     @property
     def current_option(self) -> str | None:
-        """The named colour, "Auto" for the clock following the brightness."""
+        """The named colour, "Auto" for the clock following the brightness.
+
+        "Custom" for a colour set with the Clock colour light.
+        """
         color = self._controls.get("clock_color")
         if color is None:
             return "Auto"
         for name, value in CLOCK_COLORS.items():
             if value is not None and tuple(value) == tuple(color):
                 return name
-        return None
+        return CLOCK_CUSTOM
 
     async def async_select_option(self, option: str) -> None:
-        """Show the clock in that colour."""
+        """Show the clock in that colour (Custom: keep or white)."""
+        if option == CLOCK_CUSTOM:
+            color = self._controls.get("clock_color") or (255, 255, 255)
+            await self._update(clock=True, clock_color=tuple(color))
+            return
         color = CLOCK_COLORS[option]
         renderer = self._renderer
         if color is None:
@@ -265,6 +275,48 @@ class StreamClockColorSelect(_LiveControl, SelectEntity):
             await self._update(clock=True)
             return
         await self._update(clock=True, clock_color=color)
+
+
+class StreamClockColorLight(_LiveControl, LightEntity):
+    """Any colour for the clock (colour picker); off: Auto."""
+
+    _key = "clock_rgb"
+    _attr_icon = "mdi:clock-digital"
+    _attr_color_mode = ColorMode.RGB
+    _attr_supported_color_modes = {ColorMode.RGB}
+
+    @property
+    def is_on(self) -> bool:
+        """A fixed colour (not Auto)."""
+        return self._controls.get("clock_color") is not None
+
+    @property
+    def rgb_color(self) -> tuple[int, int, int] | None:
+        """The clock's colour."""
+        color = self._controls.get("clock_color")
+        if color is None:
+            return None
+        return (int(color[0]), int(color[1]), int(color[2]))
+
+    @property
+    def brightness(self) -> int | None:
+        """Shown as part of the colour."""
+        return 255 if self.is_on else None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Show the clock in this colour."""
+        rgb = list(kwargs.get(ATTR_RGB_COLOR) or self.rgb_color or (255, 255, 255))
+        if ATTR_BRIGHTNESS in kwargs:
+            rgb = [round(c * kwargs[ATTR_BRIGHTNESS] / 255) for c in rgb]
+        await self._update(clock=True, clock_color=tuple(rgb))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Back to Auto (the clock follows the brightness)."""
+        renderer = self._renderer
+        if renderer is not None:
+            renderer.reset_clock_color()
+        self._controls["clock_color"] = None
+        await self._update(clock=True)
 
 
 class _StreamSwitch(_LiveControl, SwitchEntity):
@@ -435,6 +487,30 @@ class StreamSourceSensor(StreamEntity, SensorEntity):
         return self.coordinator.last_update_success or self.coordinator.effect_active
 
 
+OUTPUT_STATES: Final = ["off", "stream", "sacn"]
+
+
+class StreamActiveOutputSensor(StreamEntity, SensorEntity):
+    """Where the running effect is shown now: off, stream or sACN."""
+
+    _key = "active_output"
+    _attr_icon = "mdi:video-input-component"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = OUTPUT_STATES
+
+    @property
+    def native_value(self) -> str:
+        """sacn, stream or off."""
+        if self.coordinator.effect_output == "sacn":
+            return "sacn"
+        return "stream" if self.coordinator.streaming else "off"
+
+    @property
+    def available(self) -> bool:
+        """Always: it also tells that nothing runs."""
+        return self.coordinator.last_update_success or self.coordinator.effect_active
+
+
 def stream_selects(
     hass: HomeAssistant, coordinator: LaMetricCoordinator
 ) -> list[SelectEntity]:
@@ -449,6 +525,7 @@ def stream_selects(
         StreamPatternSelect(hass, coordinator),
         StreamFitSelect(hass, coordinator),
         StreamDirectionSelect(hass, coordinator),
+        StreamTextDirectionSelect(hass, coordinator),
         StreamPreviewSelect(hass, coordinator),
     ]
 
@@ -647,6 +724,7 @@ class StreamColorLight(_LiveControl, LightEntity):
         super().__init__(hass, coordinator)
         self._attr_translation_key = "stream_color"
         self._attr_translation_placeholders = {"number": str(slot + 1)}
+        self._attr_entity_registry_enabled_default = slot < COLOR_SLOTS_ENABLED
 
     @property
     def _colors(self) -> list[list[int]]:
@@ -848,6 +926,16 @@ class StreamIconNumber(_OptionNumber):
     _attr_native_max_value = 999999
     _attr_native_step = 1
 
+    @property
+    def available(self) -> bool:
+        """Only with the icon library (Configure: search the icon gallery)."""
+        entry = self.coordinator.config_entry
+        return (
+            super().available
+            and entry is not None
+            and bool(entry.options.get(CONF_ICON_LIBRARY))
+        )
+
     async def async_set_native_value(self, value: float) -> None:
         """Show this icon (0: none)."""
         await self._update(icon=int(value) if value else None)
@@ -859,6 +947,7 @@ def stream_lights(
     """Lights of the stream device."""
     return [
         StreamLight(hass, coordinator),
+        StreamClockColorLight(hass, coordinator),
         *(StreamColorLight(hass, coordinator, slot) for slot in range(COLOR_SLOTS)),
         StreamBackgroundLight(hass, coordinator),
     ]
@@ -1077,6 +1166,16 @@ class StreamDirectionSelect(_OptionSelect):
     _default = "forward"
     _attr_icon = "mdi:swap-horizontal"
     _attr_options = list(DIRECTIONS)
+
+
+class StreamTextDirectionSelect(_OptionSelect):
+    """Which way the text runs."""
+
+    _key = "text_direction"
+    _option = "text_direction"
+    _default = "left"
+    _attr_icon = "mdi:arrow-left-right"
+    _attr_options = list(TEXT_DIRECTIONS)
 
 
 class _ShareNumber(_OptionNumber):

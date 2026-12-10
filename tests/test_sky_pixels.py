@@ -69,6 +69,41 @@ def test_text_scrolls_and_shows_an_icon() -> None:
     assert any(p == (255, 0, 0) for p in effect._strip.getdata())  # the icon
 
 
+def _text_x(frame: Image.Image) -> int:
+    """Leftmost lit column."""
+    xs = [i % W for i, p in enumerate(frame.getdata()) if any(p)]
+    return min(xs)
+
+
+def test_text_runs_left_or_right() -> None:
+    options = {"text": "Hi", "colors": [(0, 255, 0)], "text_position": 0.5}
+    left = TextEffect(W, H, {**options, "text_direction": "left"})
+    right = TextEffect(W, H, {**options, "text_direction": "right"})
+    t0, t1 = 2.0, 2.5  # the text is fully on the canvas
+    assert _text_x(left.render(left.started + t1)) < _text_x(
+        left.render(left.started + t0)
+    )
+    assert _text_x(right.render(right.started + t1)) > _text_x(
+        right.render(right.started + t0)
+    )
+
+
+def test_text_runs_up_and_rejects_unknown_directions() -> None:
+    effect = TextEffect(W, H, {"text": "Hi", "text_direction": "up"})
+    frame = effect.render(effect.started + 0.1)
+    assert _lit(frame) > 0
+    with pytest.raises(ValueError, match="text_direction"):
+        effect.update({"text_direction": "sideways"})
+
+
+def test_text_letters_take_the_colours_in_turn() -> None:
+    colors = [(255, 0, 0), (0, 0, 255)]
+    effect = TextEffect(W, H, {"text": "AB", "colors": colors})
+    shown = set(effect._strip.getdata())
+    assert any(r > 150 and b == 0 for r, _, b in shown)  # red letter
+    assert any(b > 150 and r == 0 for r, _, b in shown)  # blue letter
+
+
 def test_level_bars_follow_the_level() -> None:
     effect = LevelEffect(W, H, {"level": 0.1, "bpm": 60})
     low = _lit(effect.render(10.0))

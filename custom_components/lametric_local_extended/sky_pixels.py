@@ -435,8 +435,15 @@ class ZonesEffect(_LayoutEffect):
 # text
 
 
+TEXT_DIRECTIONS = ("left", "right", "up", "down", "bounce")
+
+
 class TextEffect(_LayoutEffect):
-    """Text scrolling right to left, with an optional icon in front.
+    """Scrolling text with an optional icon in front.
+
+    ``text_direction``: ``left`` (default, right to left), ``right``,
+    ``up``, ``down`` (centred, through the canvas from bottom / top) or
+    ``bounce`` (back and forth; a text that fits rests in the middle).
 
     By default it runs through the widest row of panels (where most light
     is in one line); ``text_position`` (0 = top, 1 = bottom) and
@@ -452,6 +459,7 @@ class TextEffect(_LayoutEffect):
             "icon_image",
             "text_position",
             "text_size",
+            "text_direction",
         }
     )
 
@@ -460,12 +468,20 @@ class TextEffect(_LayoutEffect):
         if initial:
             self.text = ""
             self.color: Color = (255, 255, 255)
+            self.colors: list[Color] = [self.color]
             self.background: Color = BLACK
             self.speed = 0.25
             self.icon: Image.Image | None = None
             self.started = monotonic()
             self.text_position: float | None = None  # None: widest row
             self.text_size = 0.5
+            self.text_direction = "left"
+        if "text_direction" in options:
+            if options["text_direction"] not in TEXT_DIRECTIONS:
+                raise ValueError(
+                    f"text_direction must be one of {', '.join(TEXT_DIRECTIONS)}"
+                )
+            self.text_direction = options["text_direction"]
         for key in ("text_position", "text_size"):
             if key in options:
                 value = options[key]
@@ -479,7 +495,8 @@ class TextEffect(_LayoutEffect):
         if "text" in options:
             self.text = str(options["text"])[:200]
         if "colors" in options:
-            self.color = _colors(options["colors"])[0]
+            self.colors = _colors(options["colors"])
+            self.color = self.colors[0]
         if "background" in options:
             self.background = _color(options["background"], "background")
         if "speed" in options:
@@ -509,12 +526,20 @@ class TextEffect(_LayoutEffect):
         if self.icon is not None:
             icon = self.icon.resize((8, 8), Image.Resampling.NEAREST)
             strip.paste(icon, (0, (height - 8) // 2), icon)
-        ImageDraw.Draw(strip).text(
-            (icon_w + gap - box[0], (height - text_h) // 2 - box[1]),
-            self.text,
-            fill=self.color,
-            font=font,
-        )
+        draw = ImageDraw.Draw(strip)
+        x0, y0 = icon_w + gap - box[0], (height - text_h) // 2 - box[1]
+        if len(self.colors) < 2:
+            draw.text((x0, y0), self.text, fill=self.color, font=font)
+        else:
+            # several colours: the letters take them in turn
+            letter = 0
+            for index, char in enumerate(self.text):
+                if char.isspace():
+                    continue
+                x = x0 + font.getlength(self.text[:index])
+                color = self.colors[letter % len(self.colors)]
+                draw.text((x, y0), char, fill=color, font=font)
+                letter += 1
         scale = max(1, round(self.height * self.text_size / height))
         return strip.resize(
             (strip.width * scale, strip.height * scale), Image.Resampling.NEAREST
@@ -523,10 +548,29 @@ class TextEffect(_LayoutEffect):
     def render(self, now: float) -> Image.Image:
         """The strip at its current scroll position."""
         frame = Image.new("RGB", (self.width, self.height), self.background)
-        travel = self._strip.width + self.width
-        offset = ((now - self.started) * self.speed * self.width) % travel
-        x = round(self.width - offset)
-        frame.paste(self._strip, (x, self._row_top()))
+        strip = self._strip
+        moved = (now - self.started) * self.speed * self.width
+        direction = self.text_direction
+        if direction in ("up", "down"):
+            travel = strip.height + self.height
+            offset = moved % travel
+            y = self.height - offset if direction == "up" else offset - strip.height
+            frame.paste(strip, ((self.width - strip.width) // 2, round(y)))
+            return frame
+        if direction == "bounce":
+            span = self.width - strip.width  # < 0: wider than the canvas
+            x: float
+            if span >= 0:
+                x = span / 2
+            else:
+                phase = (moved % (-2 * span)) / -span  # 0..2
+                x = span * (phase if phase <= 1 else 2 - phase)
+            frame.paste(strip, (round(x), self._row_top()))
+            return frame
+        travel = strip.width + self.width
+        offset = moved % travel
+        x = self.width - offset if direction == "left" else offset - strip.width
+        frame.paste(strip, (round(x), self._row_top()))
         return frame
 
     def _row_top(self) -> int:

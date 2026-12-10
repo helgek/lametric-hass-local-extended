@@ -367,6 +367,8 @@ class _TemplatePicture(LaMetricEntity, ImageEntity):
         self._image = picture
         self._attr_image_last_updated = dt_util.utcnow()
         self.async_write_ha_state()
+        if self._key() != key:  # changed while drawing
+            self.hass.async_create_task(self._async_draw(), "lametric stream previews")
 
 
 class StreamTemplatesOverview(_TemplatePicture):

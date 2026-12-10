@@ -197,6 +197,9 @@
             },
             "stream_background": {
                 "name": "Hintergrund"
+            },
+            "stream_clock_rgb": {
+                "name": "Uhrfarbe (frei)"
             }
         },
         "number": {
@@ -308,6 +311,16 @@
             },
             "stream_output": {
                 "name": "Ausgabe"
+            },
+            "stream_text_direction": {
+                "name": "Textrichtung",
+                "state": {
+                    "left": "Nach links",
+                    "right": "Nach rechts",
+                    "up": "Nach oben",
+                    "down": "Nach unten",
+                    "bounce": "Hin und her"
+                }
             }
         },
         "sensor": {
@@ -316,6 +329,14 @@
             },
             "stream_source": {
                 "name": "Quelle"
+            },
+            "stream_active_output": {
+                "name": "Aktive Ausgabe",
+                "state": {
+                    "off": "Aus",
+                    "stream": "Stream",
+                    "sacn": "sACN"
+                }
             }
         },
         "switch": {

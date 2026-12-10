@@ -197,6 +197,9 @@
             },
             "stream_background": {
                 "name": "Background"
+            },
+            "stream_clock_rgb": {
+                "name": "Clock colour (custom)"
             }
         },
         "number": {
@@ -317,6 +320,16 @@
             },
             "stream_output": {
                 "name": "Output"
+            },
+            "stream_text_direction": {
+                "name": "Text direction",
+                "state": {
+                    "left": "Left",
+                    "right": "Right",
+                    "up": "Up",
+                    "down": "Down",
+                    "bounce": "Back and forth"
+                }
             }
         },
         "sensor": {
@@ -334,6 +347,14 @@
             },
             "stream_source": {
                 "name": "Source"
+            },
+            "stream_active_output": {
+                "name": "Active output",
+                "state": {
+                    "off": "Off",
+                    "stream": "Stream",
+                    "sacn": "sACN"
+                }
             }
         },
         "switch": {

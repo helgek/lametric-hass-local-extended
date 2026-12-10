@@ -35,6 +35,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from .color_presets import COLOR_PRESETS, number_labels, plain_name
 from .const import CONF_ICON_LIBRARY, DOMAIN, LOGGER
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
@@ -42,7 +43,7 @@ from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS, PATTERNS
 from .sky_gif import GIF_FITS
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
 from .sky_pixels import TEXT_DIRECTIONS
-from .stream_templates import TEMPLATE_OFF, TEMPLATE_OPTIONS, TEMPLATES
+from .stream_templates import TEMPLATE_OFF, TEMPLATES
 
 SETTINGS_KEY: Final = "_settings"  # not a template: music player, last template
 DEFAULT_TEMPLATE: Final = "Starry sky"
@@ -63,6 +64,18 @@ CLOCK_COLORS: Final[dict[str, tuple[int, int, int] | None]] = {
     "Dim amber": (70, 25, 0),
 }
 CLOCK_CUSTOM: Final = "Custom"
+
+# Long lists are numbered in the dropdown as the apps' styles and presets
+# ("07 Break"); a plain name is still accepted.
+TEMPLATE_LABELS: Final = dict(
+    zip(number_labels(list(TEMPLATES)), TEMPLATES, strict=True)
+)
+LABEL_OF_TEMPLATE: Final = {name: label for label, name in TEMPLATE_LABELS.items()}
+
+
+def template_name(option: str) -> str:
+    """The template of a dropdown option (numbered or plain)."""
+    return TEMPLATE_LABELS.get(option, plain_name(option))
 
 
 def stream_device_info(
@@ -189,18 +202,19 @@ class StreamTemplateSelect(StreamEntity, SelectEntity):
 
     _key = "template"
     _attr_icon = "mdi:palette-swatch-variant"
-    _attr_options = TEMPLATE_OPTIONS
+    _attr_options = [TEMPLATE_OFF, *TEMPLATE_LABELS]
 
     @property
     def current_option(self) -> str | None:
         """The template running, "Off" without a stream, None for other streams."""
         if not self.coordinator.effect_active:
             return TEMPLATE_OFF
-        return self.coordinator.stream_template
+        return LABEL_OF_TEMPLATE.get(self.coordinator.stream_template or "")
 
     async def async_select_option(self, option: str) -> None:
         """Start the template (or stop the stream)."""
-        await self._light.async_start_template(option)
+        name = option if option == TEMPLATE_OFF else template_name(option)
+        await self._light.async_start_template(name)
 
 
 OUTPUT_OPTIONS: Final = {"Auto": "auto", "Stream": "stream", "sACN": "sacn"}
@@ -526,6 +540,7 @@ def stream_selects(
         StreamFitSelect(hass, coordinator),
         StreamDirectionSelect(hass, coordinator),
         StreamTextDirectionSelect(hass, coordinator),
+        StreamColorPresetSelect(hass, coordinator),
         StreamPreviewSelect(hass, coordinator),
     ]
 
@@ -774,6 +789,48 @@ class StreamColorLight(_LiveControl, LightEntity):
             raise HomeAssistantError(f"The stream needs at least {least} colours")
         del colors[self._slot]
         await self._update(colors=[tuple(color) for color in colors])
+
+
+PRESET_CUSTOM: Final = "Custom"
+
+
+class StreamColorPresetSelect(_LiveControl, SelectEntity):
+    """Colour palettes (numbered, as the apps' "Colors preset: palettes").
+
+    Choosing one sets the effect's colours; "Custom" while they differ.
+    """
+
+    _key = "color_preset"
+    _attr_icon = "mdi:palette"
+    _attr_options = [PRESET_CUSTOM, *COLOR_PRESETS]
+
+    @property
+    def available(self) -> bool:
+        """For effects with colours."""
+        return super().available and self._effect_takes("colors")
+
+    @property
+    def current_option(self) -> str | None:
+        """The palette the colours are, else Custom."""
+        colors = [tuple(c) for c in (self._controls.get("colors") or [])]
+        for name, values in COLOR_PRESETS.items():
+            if [_hex_rgb(v) for v in values] == colors:
+                return name
+        return PRESET_CUSTOM
+
+    async def async_select_option(self, option: str) -> None:
+        """Use the palette's colours."""
+        if option == PRESET_CUSTOM:
+            return
+        colors = [_hex_rgb(v) for v in COLOR_PRESETS[option]]
+        if self._controls.get("effect") == "gradient" and len(colors) < 2:
+            colors = colors * 2
+        await self._update(colors=colors)
+
+
+def _hex_rgb(value: str) -> tuple[int, int, int]:
+    value = value.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
 
 
 class StreamBackgroundLight(_LiveControl, LightEntity):
@@ -1229,17 +1286,17 @@ class StreamPreviewSelect(StreamEntity, SelectEntity):
 
     _key = "preview_template"
     _attr_icon = "mdi:eye-outline"
-    _attr_options = list(TEMPLATES)
+    _attr_options = list(TEMPLATE_LABELS)
 
     @property
     def current_option(self) -> str | None:
         """The template to preview."""
         chosen = stream_settings(self.coordinator).get("preview_template")
-        return chosen if chosen in TEMPLATES else DEFAULT_TEMPLATE
+        return LABEL_OF_TEMPLATE[chosen if chosen in TEMPLATES else DEFAULT_TEMPLATE]
 
     async def async_select_option(self, option: str) -> None:
         """Preview another template."""
-        stream_settings(self.coordinator)["preview_template"] = option
+        stream_settings(self.coordinator)["preview_template"] = template_name(option)
         self.coordinator.save_stream_custom()
         self.coordinator.async_update_listeners()
 

@@ -304,19 +304,55 @@
                 "name": "Preview template"
             },
             "stream_level_mode": {
-                "name": "Level arrangement"
+                "name": "Level arrangement",
+                "state": {
+                    "panels": "Per panel",
+                    "columns": "Columns",
+                    "canvas": "Whole canvas"
+                }
             },
             "stream_flame_color": {
-                "name": "Flame colour"
+                "name": "Flame colour",
+                "state": {
+                    "orange": "Orange",
+                    "red": "Red",
+                    "blue/orange": "Blue/Orange",
+                    "blue": "Blue",
+                    "purple": "Purple",
+                    "green": "Green"
+                }
             },
             "stream_pattern": {
-                "name": "Pattern"
+                "name": "Pattern",
+                "state": {
+                    "chase": "Chase",
+                    "wipe": "Wipe",
+                    "bounce": "Bounce",
+                    "spiral": "Spiral",
+                    "random": "Random",
+                    "twinkle": "Twinkle",
+                    "steady": "Steady",
+                    "alternate": "Alternate",
+                    "fade": "Fade",
+                    "ripples": "Ripples",
+                    "pool": "Pool"
+                }
             },
             "stream_direction": {
-                "name": "Direction"
+                "name": "Direction",
+                "state": {
+                    "forward": "Forward",
+                    "backward": "Backward"
+                }
             },
             "stream_fit": {
-                "name": "Picture fit"
+                "name": "Picture fit",
+                "state": {
+                    "sprite": "Sprite (pixel cells)",
+                    "fill": "Fill",
+                    "tile": "Tile",
+                    "panels": "Per panel"
+                }
             },
             "stream_output": {
                 "name": "Output"
@@ -332,6 +368,9 @@
                     "diagonal_down": "Diagonal down",
                     "bounce": "Back and forth"
                 }
+            },
+            "stream_color_preset": {
+                "name": "Colors preset: palettes"
             }
         },
         "sensor": {

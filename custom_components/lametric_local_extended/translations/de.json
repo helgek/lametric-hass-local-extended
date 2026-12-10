@@ -295,19 +295,55 @@
                 "name": "Vorschau-Vorlage"
             },
             "stream_level_mode": {
-                "name": "Pegel-Anordnung"
+                "name": "Pegel-Anordnung",
+                "state": {
+                    "panels": "Je Panel",
+                    "columns": "Spalten",
+                    "canvas": "Ganze Fläche"
+                }
             },
             "stream_flame_color": {
-                "name": "Flammenfarbe"
+                "name": "Flammenfarbe",
+                "state": {
+                    "orange": "Orange",
+                    "red": "Rot",
+                    "blue/orange": "Blau/Orange",
+                    "blue": "Blau",
+                    "purple": "Lila",
+                    "green": "Grün"
+                }
             },
             "stream_pattern": {
-                "name": "Muster"
+                "name": "Muster",
+                "state": {
+                    "chase": "Lauflicht",
+                    "wipe": "Wischen",
+                    "bounce": "Hin und her",
+                    "spiral": "Spirale",
+                    "random": "Zufällig",
+                    "twinkle": "Funkeln",
+                    "steady": "Dauerlicht",
+                    "alternate": "Abwechselnd",
+                    "fade": "Überblenden",
+                    "ripples": "Wellen",
+                    "pool": "Pool"
+                }
             },
             "stream_direction": {
-                "name": "Richtung"
+                "name": "Richtung",
+                "state": {
+                    "forward": "Vorwärts",
+                    "backward": "Rückwärts"
+                }
             },
             "stream_fit": {
-                "name": "Bild-Anpassung"
+                "name": "Bild-Anpassung",
+                "state": {
+                    "sprite": "Sprite (Pixelzellen)",
+                    "fill": "Füllen",
+                    "tile": "Kacheln",
+                    "panels": "Je Panel"
+                }
             },
             "stream_output": {
                 "name": "Ausgabe"
@@ -323,6 +359,9 @@
                     "diagonal_down": "Diagonal nach unten",
                     "bounce": "Hin und her"
                 }
+            },
+            "stream_color_preset": {
+                "name": "Farb-Preset: Paletten"
             }
         },
         "sensor": {

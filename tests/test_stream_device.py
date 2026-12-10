@@ -69,9 +69,12 @@ def test_device_hangs_below_the_sky() -> None:
 def test_template_select_shows_and_starts_templates() -> None:
     coordinator = _coordinator()
     select = _make(StreamTemplateSelect, coordinator)
-    assert select.current_option == "Music"
-    asyncio.run(select.async_select_option("Starry sky"))
+    assert select.current_option.endswith(" Music")  # numbered as the apps
+    assert select.options[1] == "01 Starry sky"
+    asyncio.run(select.async_select_option("01 Starry sky"))
     coordinator.stream_light.async_start_template.assert_awaited_once_with("Starry sky")
+    asyncio.run(select.async_select_option("Break"))  # a plain name works too
+    coordinator.stream_light.async_start_template.assert_awaited_with("Break")
     coordinator.streaming = coordinator.effect_active = False
     assert select.current_option == "Off"
 

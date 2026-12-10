@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0b40 (unreleased)
+
+- SKY Effects: templates numbered in the dropdowns as the apps' styles and
+  presets ("07 Break"); plain names still work.
+- SKY Effects: "Colors preset: palettes" select (numbered, as the apps).
+- Readable names for direction, pattern, picture fit, level arrangement and
+  flame colour.
+
 ## 1.0.0b39 (unreleased)
 
 - SKY Effects: new sensor "Active output" (off / stream / sACN).

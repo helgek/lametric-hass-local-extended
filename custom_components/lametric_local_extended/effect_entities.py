@@ -558,8 +558,11 @@ def pixel_art_svg(
     selected: str | None = None,
     per_row: int = 5,
     label_max: int = 15,
+    caption: str | None = None,
 ) -> str | None:
     """Preview of 8x8 GIFs/PNGs (or style pictures) in a grid.
+
+    ``caption``: a line of explanation below the grid.
 
     ``images`` are ``(name, data URI)``; several are laid out in rows of up
     to ``per_row``, with their names below when ``labels``. 8x8 images are
@@ -606,6 +609,13 @@ def pixel_art_svg(
                 'font-family="sans-serif" text-anchor="middle">'
                 f"{escape(_shorten(name, label_max))}</text>"
             )
+    if caption:
+        parts.append(
+            f'<text x="{gap}" y="{height + 6}" fill="#9aa0a6" font-size="13" '
+            f'font-family="sans-serif">{escape(caption)}</text>'
+        )
+        width = max(width, round(len(caption) * 7.2) + 2 * gap)
+        height += 22
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" '
         f'height="{height}" viewBox="0 0 {width} {height}">' + "".join(parts) + "</svg>"

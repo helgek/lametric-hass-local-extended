@@ -45,6 +45,7 @@ from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.text import TextEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -163,8 +164,11 @@ def picture_search(hass: HomeAssistant, coordinator: Any) -> PictureSearch:
         state.size = size if size in SIZE_CHOICES else SIZE_ANY
         coordinator.picture_search = state
     layout = getattr(coordinator, "sky_layout", None)
-    if layout is not None:
+    if layout is not None and layout.triangle != state.grid:
+        # other panels (or first known): mark the folder's pictures again
         state.grid = layout.triangle
+        if state.source == SOURCE_FOLDER:
+            state.searched = False
     return state
 
 
@@ -183,6 +187,10 @@ def _divoom_picture(art: DivoomArt) -> LibraryPicture:
 
 
 FIT_MARK = "✓ "
+FIT_CAPTION = {
+    "en": "✓ = drawn for exactly this panel arrangement (1:1 on the LEDs)",
+    "de": "✓ = genau für diese Panel-Anordnung gezeichnet (1:1 auf den LEDs)",
+}
 MIN_FIT_SHARE = 0.95  # lit pixels on panels for a picture to count as made for them
 
 
@@ -235,6 +243,7 @@ def scan_pictures(
         return []
     words = query.lower().split()
     mask = panel_mask(grid)
+    fingerprint = hash(mask.tobytes()) if mask is not None else 0
     cache = {} if cache is None else cache
     found = []
     for file in sorted(path.iterdir(), key=lambda f: f.name.lower()):
@@ -249,7 +258,7 @@ def scan_pictures(
         fits = False
         if mask is not None:
             stat = file.stat()
-            key = (f"{file}|{mask.size}", stat.st_mtime, stat.st_size)
+            key = (f"{file}|{fingerprint}", stat.st_mtime, stat.st_size)
             if key not in cache:
                 cache[key] = fits_panels(file, mask)
             fits = cache[key]
@@ -410,7 +419,7 @@ def save_picture(folder: str, name: str, data: bytes) -> str:
 class _LibraryEntity(StreamEntity):
     """Base: the SKY's picture library."""
 
-    _attr_entity_category = None
+    _attr_entity_category: EntityCategory | None = None
 
     @property
     def _state(self) -> PictureSearch:
@@ -604,14 +613,90 @@ class PictureResultsImage(_LibraryEntity, ImageEntity):
             if (uri := state.thumbs.get(f"{state.source}:{p.key}"))
         ]
         chosen = state.chosen()
+        marked = any(p.fits for p in page)
         svg = pixel_art_svg(
             images,
             labels=True,
             selected=chosen.label if chosen else None,
             per_row=6,
             label_max=16,
+            caption=(
+                FIT_CAPTION.get(self.hass.config.language[:2], FIT_CAPTION["en"])
+                if marked
+                else None
+            ),
         )
         return None if svg is None else svg.encode()
+
+
+class PictureTemplateImage(_LibraryEntity, ImageEntity):
+    """The LEDs of the sACN matrix as a picture of its exact size.
+
+    White = LED, black = none: the template to draw animations for exactly
+    this panel arrangement (open the picture and save it; 1 pixel = 1
+    matrix pixel, 1 LED cell = 2 x 2 pixels).
+    """
+
+    _key = "picture_template"
+    _attr_icon = "mdi:grid"
+    _attr_content_type = "image/png"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, hass: HomeAssistant, coordinator: Any) -> None:
+        """An image entity on the SKY Effects device."""
+        StreamEntity.__init__(self, hass, coordinator)
+        ImageEntity.__init__(self, hass)
+        self._grid: Any = None
+
+    @callback
+    def _library_update(self) -> None:
+        grid = self._state.grid
+        if grid != self._grid:
+            self._grid = grid
+            self._attr_image_last_updated = dt_util.utcnow()
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Draw it once the layout is known."""
+        await super().async_added_to_hass()
+        self._library_update()
+
+    def _handle_coordinator_update(self) -> None:
+        picture_search(self.hass, self.coordinator)  # takes a new layout
+        super()._handle_coordinator_update()
+        self._library_update()
+
+    @property
+    def available(self) -> bool:
+        """Once the layout is known."""
+        return super().available and self._state.grid is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Size and how to use it."""
+        grid = self._state.grid
+        if grid is None:
+            return {}
+        return {
+            "width": grid.width,
+            "height": grid.height,
+            "how_to": "Draw animations of exactly this size (white = LEDs); "
+            "they are shown 1:1 by sACN and marked ✓ in the picture library",
+        }
+
+    async def async_image(self) -> bytes | None:
+        """The mask as PNG of the matrix size."""
+        grid = self._state.grid
+
+        def draw() -> bytes | None:
+            mask = panel_mask(grid)
+            if mask is None:
+                return None
+            out = io.BytesIO()
+            mask.save(out, "PNG")
+            return out.getvalue()
+
+        return await self.hass.async_add_executor_job(draw)
 
 
 class PictureChoiceSelect(_LibraryEntity, SelectEntity):
@@ -793,7 +878,7 @@ def picture_library_entities(
         "select": [PictureSourceSelect, PictureSizeSelect, PictureChoiceSelect],
         "text": [PictureSearchText, PictureFolderText],
         "number": [PicturePageNumber],
-        "image": [PictureResultsImage],
+        "image": [PictureResultsImage, PictureTemplateImage],
         "button": [PictureShowButton, PictureSaveButton],
         "sensor": [PictureMatchesSensor],
     }

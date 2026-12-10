@@ -206,6 +206,9 @@
             },
             "stream_picture_results": {
                 "name": "Picture library: results"
+            },
+            "stream_picture_template": {
+                "name": "Picture library: panel template"
             }
         },
         "light": {
@@ -457,7 +460,7 @@
                 "name": "Picture library: source"
             },
             "stream_picture_choice": {
-                "name": "Picture library: choice"
+                "name": "Picture library: choice (✓ = fits the panels)"
             },
             "stream_picture_size": {
                 "name": "Picture library: size"

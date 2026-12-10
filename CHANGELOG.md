@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0b51 (unreleased)
+
+- Picture library: the ✓ is explained in the UI - in the name of
+  *Picture library: choice* ("✓ = fits the panels") and as a line below the
+  results grid when the page has marked pictures (English / German).
+- The ✓ follows the panel arrangement: after the SKY reports other panels,
+  the folder is checked again (the check's cache is keyed by the panels'
+  mask, not only the matrix size).
+- New picture *Picture library: panel template*: the LEDs of the sACN matrix
+  as a PNG of its exact size (white = LED) - the template to draw animations
+  for exactly the current arrangement.
+
 ## 1.0.0b50 (unreleased)
 
 - Picture library, source Folder: pictures drawn for exactly this panel

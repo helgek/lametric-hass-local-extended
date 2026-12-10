@@ -206,6 +206,9 @@
             },
             "stream_picture_results": {
                 "name": "Bildbibliothek: Ergebnisse"
+            },
+            "stream_picture_template": {
+                "name": "Bildbibliothek: Panel-Vorlage"
             }
         },
         "light": {
@@ -448,7 +451,7 @@
                 "name": "Bildbibliothek: Quelle"
             },
             "stream_picture_choice": {
-                "name": "Bildbibliothek: Auswahl"
+                "name": "Bildbibliothek: Auswahl (✓ = passt genau auf die Panels)"
             },
             "stream_picture_size": {
                 "name": "Bildbibliothek: Größe"

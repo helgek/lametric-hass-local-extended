@@ -35,7 +35,7 @@
             "deviceType": "urn:schemas-upnp-org:device:LaMetric:1"
         }
     ],
-    "version": "1.0.0b50",
+    "version": "1.0.0b51",
     "zeroconf": [
         {
             "type": "_lametric-api._tcp.local."

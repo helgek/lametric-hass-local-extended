@@ -106,6 +106,7 @@ class LibraryPicture:
     key: str  # unique within the source
     label: str
     source: str  # value for the gif option
+    fits: bool = False  # drawn for exactly this panel arrangement
 
 
 @dataclass
@@ -124,6 +125,8 @@ class PictureSearch:
     error: str | None = None
     last_saved: str | None = None
     thumbs: dict[str, str] = field(default_factory=dict)  # key -> data URI
+    grid: Any = None  # the SKY's triangle grid (sACN matrix), when known
+    fit_cache: dict[tuple[str, float, int], bool] = field(default_factory=dict)
     listeners: list[Callable[[], None]] = field(default_factory=list)
 
     @callback
@@ -159,6 +162,9 @@ def picture_search(hass: HomeAssistant, coordinator: Any) -> PictureSearch:
         size = str(saved.get("picture_size") or "")
         state.size = size if size in SIZE_CHOICES else SIZE_ANY
         coordinator.picture_search = state
+    layout = getattr(coordinator, "sky_layout", None)
+    if layout is not None:
+        state.grid = layout.triangle
     return state
 
 
@@ -176,12 +182,60 @@ def _divoom_picture(art: DivoomArt) -> LibraryPicture:
     )
 
 
-def scan_pictures(folder: str, query: str) -> list[LibraryPicture]:
-    """Picture files of the folder whose name has every word (blocking)."""
+FIT_MARK = "✓ "
+MIN_FIT_SHARE = 0.95  # lit pixels on panels for a picture to count as made for them
+
+
+def panel_mask(grid: Any) -> Image.Image | None:
+    """The LEDs of the sACN matrix (the triangle grid's size), 255 = LED."""
+    from .sky_pixels import PanelGeometry  # noqa: PLC0415
+
+    if grid is None or not getattr(grid, "panels", None):
+        return None
+    geometry = PanelGeometry(grid, grid.width, grid.height, seams_right=True)
+    return geometry.coverage.point(lambda value: 255 if value else 0)
+
+
+def fits_panels(file: Path, mask: Image.Image) -> bool:
+    """Whether a picture was drawn for exactly these panels (blocking).
+
+    It must have the matrix size, and in a few of its frames nearly all lit
+    pixels must lie on LEDs.
+    """
+    try:
+        with Image.open(file) as picture:
+            if picture.size != mask.size:
+                return False
+            frames = max(1, getattr(picture, "n_frames", 1))
+            on = lit = 0
+            for index in sorted({0, frames // 3, 2 * frames // 3, frames - 1}):
+                picture.seek(index)
+                grey = picture.convert("L").point(lambda v: 255 if v > 10 else 0)
+                lit += grey.histogram()[255]
+                inside = Image.composite(grey, Image.new("L", grey.size), mask)
+                on += inside.histogram()[255]
+    except OSError, ValueError, EOFError:
+        return False
+    return lit > 0 and on / lit >= MIN_FIT_SHARE
+
+
+def scan_pictures(
+    folder: str,
+    query: str,
+    grid: Any = None,
+    cache: dict[tuple[str, float, int], bool] | None = None,
+) -> list[LibraryPicture]:
+    """Picture files of the folder whose name has every word (blocking).
+
+    Pictures drawn for exactly these panels (``grid``) are marked "✓" and
+    listed first.
+    """
     path = Path(folder)
     if not path.is_dir():
         return []
     words = query.lower().split()
+    mask = panel_mask(grid)
+    cache = {} if cache is None else cache
     found = []
     for file in sorted(path.iterdir(), key=lambda f: f.name.lower()):
         if (
@@ -190,10 +244,20 @@ def scan_pictures(folder: str, query: str) -> list[LibraryPicture]:
             or file.suffix.lower() not in PICTURE_SUFFIXES
         ):
             continue
-        if all(word in file.name.lower() for word in words):
-            found.append(
-                LibraryPicture(key=file.name, label=file.name, source=str(file))
-            )
+        if not all(word in file.name.lower() for word in words):
+            continue
+        fits = False
+        if mask is not None:
+            stat = file.stat()
+            key = (f"{file}|{mask.size}", stat.st_mtime, stat.st_size)
+            if key not in cache:
+                cache[key] = fits_panels(file, mask)
+            fits = cache[key]
+        label = f"{FIT_MARK}{file.name}" if fits else file.name
+        found.append(
+            LibraryPicture(key=file.name, label=label, source=str(file), fits=fits)
+        )
+    found.sort(key=lambda picture: not picture.fits)  # stable: names stay sorted
     return found
 
 
@@ -215,7 +279,7 @@ async def async_run_search(
                     f"Home Assistant may not read {state.folder}"
                 )
             state.matches = await hass.async_add_executor_job(
-                scan_pictures, state.folder, state.query
+                scan_pictures, state.folder, state.query, state.grid, state.fit_cache
             )
         elif state.source == SOURCE_ICONS:
             library = icon_library(hass)
@@ -715,6 +779,9 @@ class PictureMatchesSensor(_LibraryEntity, SensorEntity):
             "last_saved": state.last_saved,
             "folder": state.folder,
             "file_types": ", ".join(PICTURE_SUFFIXES),
+            "made_for_these_panels": [m.label for m in state.matches if m.fits],
+            "how_to": "✓ = drawn for exactly this panel arrangement (sACN matrix "
+            "size, content on the LEDs); listed first",
         }
 
 

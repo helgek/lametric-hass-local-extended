@@ -86,3 +86,32 @@ async def test_folder_search(tmp_path: Path) -> None:
     await async_run_search(hass, state, "")
     assert [p.label for p in state.matches] == ["a.gif"]
     assert state.choice == "a.gif" and state.searched
+
+
+def test_pictures_made_for_the_panels_are_marked_and_first(tmp_path: Path) -> None:
+    from custom_components.lametric_local_extended.sky_layout import (
+        Grid,
+        Panel,
+        Point,
+    )
+
+    # one triangle panel in a 20 x 10 matrix (left half lit)
+    grid = Grid(
+        20,
+        10,
+        (Panel("a", "t64", 0, (Point(0, 0), Point(10, 0), Point(0, 10))),),
+    )
+    on_panel = Image.new("RGB", (20, 10))
+    for x in range(4):
+        for y in range(4):
+            on_panel.putpixel((x, y), (255, 0, 0))
+    on_panel.save(tmp_path / "b_fits.gif")
+    Image.new("RGB", (20, 10), (255, 255, 255)).save(tmp_path / "c_everywhere.gif")
+    Image.new("RGB", (8, 8), (255, 0, 0)).save(tmp_path / "a_small.gif")
+    found = scan_pictures(str(tmp_path), "", grid, {})
+    assert [p.label for p in found] == [
+        "✓ b_fits.gif",
+        "a_small.gif",
+        "c_everywhere.gif",
+    ]
+    assert found[0].fits and not found[1].fits

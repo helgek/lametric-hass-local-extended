@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0b50 (unreleased)
+
+- Picture library, source Folder: pictures drawn for exactly this panel
+  arrangement are marked **✓** and listed first - the size of the sACN
+  matrix (the triangle grid, 110x74 in the 16-panel example) and at least
+  95 % of the lit pixels on LEDs in a few frames. Their names are in the
+  details of *Picture library: matches*.
+
 ## 1.0.0b49 (unreleased)
 
 - `gif` effect: a picture made for exactly the effect's canvas (e.g. a GIF of

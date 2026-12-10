@@ -369,7 +369,7 @@ class ZonesEffect(_LayoutEffect):
     before the first frame.
     """
 
-    OPTIONS = frozenset({"colors", "transition"})
+    OPTIONS = frozenset({"colors", "transition", "cycle", "speed"})
     NEEDS_LAYOUT = True
 
     def configure(self, options: Mapping[str, Any], *, initial: bool) -> None:
@@ -384,6 +384,14 @@ class ZonesEffect(_LayoutEffect):
             self._from: list[Color] = []
             self._to: list[Color] = []
             self._began = monotonic()
+            self.cycle = False  # the colours move on from panel to panel
+            self.speed = 1.0  # steps per 2 s while cycling
+            self._cycle_began = self._began
+        if "cycle" in options:
+            self.cycle = bool(options["cycle"])
+            self._cycle_began = monotonic()
+        if "speed" in options:
+            self.speed = _positive(options["speed"], "speed")
         if "transition" in options:
             value = float(options["transition"])
             if not math.isfinite(value) or value < 0:
@@ -425,8 +433,16 @@ class ZonesEffect(_LayoutEffect):
         image = self._panel_map().copy()
         colors = self._current(now)
         palette = [0, 0, 0]
+        count = len(colors)
+        step, share = 0, 0.0
+        if self.cycle and count > 1:
+            phase = (now - self._cycle_began) * self.speed / 2
+            step, share = int(phase), phase % 1
         for zone in range(len(self._order)):
-            palette.extend(colors[zone % len(colors)])
+            here = colors[(zone + step) % count]
+            if share:
+                here = _mix(here, colors[(zone + step + 1) % count], share)
+            palette.extend(here)
         image.putpalette(palette + [0, 0, 0] * (256 - len(palette) // 3))
         return image.convert("RGB")
 
@@ -444,6 +460,9 @@ TEXT_DIRECTIONS = (
     "diagonal_down",
     "bounce",
 )
+
+
+TEXT_COLOR_MODES = ("letters", "gradient", "cycle")
 
 
 class TextEffect(_LayoutEffect):
@@ -470,6 +489,7 @@ class TextEffect(_LayoutEffect):
             "text_position",
             "text_size",
             "text_direction",
+            "text_color_mode",
         }
     )
 
@@ -486,6 +506,15 @@ class TextEffect(_LayoutEffect):
             self.text_position: float | None = None  # None: widest row
             self.text_size = 0.5
             self.text_direction = "left"
+            # several colours: the letters in turn, a gradient over the text
+            # or the whole text changing colour
+            self.text_color_mode = "letters"
+        if "text_color_mode" in options:
+            if options["text_color_mode"] not in TEXT_COLOR_MODES:
+                raise ValueError(
+                    f"text_color_mode must be one of {', '.join(TEXT_COLOR_MODES)}"
+                )
+            self.text_color_mode = options["text_color_mode"]
         if "text_direction" in options:
             if options["text_direction"] not in TEXT_DIRECTIONS:
                 raise ValueError(
@@ -538,16 +567,20 @@ class TextEffect(_LayoutEffect):
             strip.paste(icon, (0, (height - 8) // 2), icon)
         draw = ImageDraw.Draw(strip)
         x0, y0 = icon_w + gap - box[0], (height - text_h) // 2 - box[1]
-        if len(self.colors) < 2:
+        if len(self.colors) < 2 or self.text_color_mode == "cycle":
             draw.text((x0, y0), self.text, fill=self.color, font=font)
         else:
-            # several colours: the letters take them in turn
+            letters = sum(1 for char in self.text if not char.isspace())
             letter = 0
             for index, char in enumerate(self.text):
                 if char.isspace():
                     continue
                 x = x0 + font.getlength(self.text[:index])
-                color = self.colors[letter % len(self.colors)]
+                if self.text_color_mode == "gradient":
+                    share = letter / max(1, letters - 1)
+                    color = _along(self.colors, share)
+                else:  # the letters take the colours in turn
+                    color = self.colors[letter % len(self.colors)]
                 draw.text((x, y0), char, fill=color, font=font)
                 letter += 1
         scale = max(1, round(self.height * self.text_size / height))
@@ -557,6 +590,18 @@ class TextEffect(_LayoutEffect):
 
     def render(self, now: float) -> Image.Image:
         """The strip at its current scroll position."""
+        if self.text_color_mode == "cycle" and len(self.colors) > 1:
+            # the whole text through the colours (one every 2 s), redrawn
+            # only when the shown colour changes
+            phase = ((now - self.started) / 2) % len(self.colors)
+            index = int(phase)
+            share = round((phase - index) * 16) / 16
+            color = _mix(
+                self.colors[index], self.colors[(index + 1) % len(self.colors)], share
+            )
+            if color != self.color:
+                self.color = color
+                self._strip = self._build_strip()
         frame = Image.new("RGB", (self.width, self.height), self.background)
         strip = self._strip
         moved = (now - self.started) * self.speed * self.width
@@ -708,6 +753,15 @@ class LevelEffect(_LayoutEffect):
 # animations
 
 
+def _along(colors: list[Color], share: float) -> Color:
+    """The colour at ``share`` (0..1) of a gradient through ``colors``."""
+    if len(colors) == 1:
+        return colors[0]
+    place = max(0.0, min(1.0, share)) * (len(colors) - 1)
+    index = min(int(place), len(colors) - 2)
+    return _mix(colors[index], colors[index + 1], place - index)
+
+
 @dataclass
 class _Particle:
     x: float
@@ -720,7 +774,11 @@ class _Particle:
 
 
 class _AnimationEffect(_LayoutEffect):
-    """Particles over a background, with fading trails, inside the panels."""
+    """Particles over a background, with fading trails, inside the panels.
+
+    ``density`` (0..1, how many), ``size`` (0..1) and ``wind`` (-1 left ..
+    1 right) for the effects that list them in OPTIONS.
+    """
 
     OPTIONS = frozenset({"colors", "background", "speed"})
     TRAIL = 0.80  # brightness kept per 1/30 s
@@ -731,6 +789,9 @@ class _AnimationEffect(_LayoutEffect):
             self.colors: list[Color] = [(255, 255, 255)]
             self.background: Color = BLACK
             self.speed = 1.0
+            self.density = 0.5
+            self.size = 0.5
+            self.wind = 0.0
             self._particles: list[_Particle] = []
             self._trail = Image.new("RGB", (self.width, self.height))
             self._last = monotonic()
@@ -742,6 +803,27 @@ class _AnimationEffect(_LayoutEffect):
             self.background = _color(options["background"], "background")
         if "speed" in options:
             self.speed = _positive(options["speed"], "speed")
+        for key in ("density", "size"):
+            if key in options:
+                value = float(options[key])
+                if not math.isfinite(value) or not 0 <= value <= 1:
+                    raise ValueError(f"{key} must be between 0 and 1")
+                setattr(self, key, value)
+        if "wind" in options:
+            value = float(options["wind"])
+            if not math.isfinite(value) or not -1 <= value <= 1:
+                raise ValueError("wind must be between -1 and 1")
+            self.wind = value
+
+    @property
+    def _sparse(self) -> float:
+        """Waiting times by the density (1 at 0.5, 0.1 dense, 1.9 sparse)."""
+        return 0.1 + 1.8 * (1 - self.density)
+
+    def _count(self, expected: float) -> int:
+        """A whole number around ``expected`` (the rest by chance)."""
+        whole = int(expected)
+        return whole + (1 if self._rng.random() < expected - whole else 0)
 
     def setup(self) -> None:
         """Prepare effect-specific state."""
@@ -779,6 +861,7 @@ class _AnimationEffect(_LayoutEffect):
 class FireworksEffect(_AnimationEffect):
     """Rockets rise and burst into sparks of the given colours."""
 
+    OPTIONS = frozenset({"colors", "background", "speed", "density", "size"})
     TRAIL = 0.86
 
     def setup(self) -> None:
@@ -789,7 +872,7 @@ class FireworksEffect(_AnimationEffect):
         """Launch, fly, burst, fall."""
         self._next -= dt
         if self._next <= 0:
-            self._next = self._rng.uniform(0.4, 1.4)
+            self._next = self._rng.uniform(0.4, 1.4) * self._sparse
             x = self._random_x()
             bottom = self.geometry.bottom[int(x)] or self.height
             top = self.geometry.top[int(x)] or 0
@@ -815,9 +898,11 @@ class FireworksEffect(_AnimationEffect):
             p.vy += gravity * dt * (0.0 if p.kind == "rocket" else 1.0)
             if p.kind == "rocket" and p.life <= 0:
                 color = self._rng.choice(self.colors)
-                for _ in range(26):
+                for _ in range(round(14 + 24 * self.size)):
                     angle = self._rng.uniform(0, 2 * math.pi)
-                    power = self._rng.uniform(0.2, 0.55) * self.height
+                    power = (
+                        self._rng.uniform(0.2, 0.55) * self.height * (0.5 + self.size)
+                    )
                     alive.append(
                         _Particle(
                             p.x,
@@ -840,24 +925,26 @@ class FireworksEffect(_AnimationEffect):
 
 
 class RainEffect(_AnimationEffect):
-    """Drops falling with short trails."""
+    """Drops falling with short trails (slanting in the wind)."""
 
+    OPTIONS = frozenset({"colors", "background", "speed", "density", "wind"})
     TRAIL = 0.70
 
     def step(self, dt: float, now: float) -> None:
         """New drops at the top, falling at different speeds."""
-        for _ in range(self._rng.randint(0, 2) if dt else 0):
+        for _ in range(self._count(self.density * 2) if dt else 0):
             self._particles.append(
                 _Particle(
                     x=(x := self._random_x()),
                     y=float((self.geometry.top[int(x)] or 0) - 1),
-                    vx=0,
+                    vx=self.wind * self.height * 0.8,
                     vy=self._rng.uniform(0.8, 1.6) * self.height,
                     life=10,
                     color=self._rng.choice(self.colors),
                 )
             )
         for p in self._particles:
+            p.x += p.vx * dt
             p.y += p.vy * dt
         self._particles = [p for p in self._particles if p.y < self.height + 1]
 
@@ -865,6 +952,7 @@ class RainEffect(_AnimationEffect):
 class MatrixEffect(_AnimationEffect):
     """Falling columns of light with a bright head (as in the film)."""
 
+    OPTIONS = frozenset({"colors", "background", "speed", "density", "wind"})
     TRAIL = 0.88
 
     def setup(self) -> None:
@@ -874,16 +962,18 @@ class MatrixEffect(_AnimationEffect):
     def step(self, dt: float, now: float) -> None:
         """Start streams in free columns; move them down."""
         for x in self.geometry.covered_x[::2]:
-            if x not in self._columns and self._rng.random() < dt * 0.6:
+            chance = dt * 1.2 * self.density
+            if x not in self._columns and self._rng.random() < chance:
                 self._columns[x] = _Particle(
                     x,
                     float((self.geometry.top[x] or 0) - 1),
-                    0,
+                    self.wind * self.height * 0.5,
                     self._rng.uniform(0.5, 1.1) * self.height,
                     10,
                     self._rng.choice(self.colors),
                 )
         for x, p in list(self._columns.items()):
+            p.x += p.vx * dt
             p.y += p.vy * dt
             if p.y > self.height + 2:
                 del self._columns[x]
@@ -898,6 +988,7 @@ class MatrixEffect(_AnimationEffect):
 class ShootingStarsEffect(_AnimationEffect):
     """Twinkling stars with now and then a shooting star."""
 
+    OPTIONS = frozenset({"colors", "background", "speed", "density"})
     TRAIL = 0.82
 
     def setup(self) -> None:
@@ -905,11 +996,17 @@ class ShootingStarsEffect(_AnimationEffect):
         self._stars: list[tuple[float, float, float]] | None = None
         self._next = 1.0
 
+    def configure(self, options: Mapping[str, Any], *, initial: bool) -> None:
+        """A new density: a new field of stars."""
+        super().configure(options, initial=initial)
+        if "density" in options and not initial:
+            self._stars = None
+
     def step(self, dt: float, now: float) -> None:
         """Every few seconds a shooting star."""
         self._next -= dt
         if self._next <= 0:
-            self._next = self._rng.uniform(2.0, 6.0)
+            self._next = self._rng.uniform(2.0, 6.0) * self._sparse
             self._particles.append(
                 _Particle(
                     x=self._rng.uniform(0, self.width * 0.6),
@@ -935,7 +1032,9 @@ class ShootingStarsEffect(_AnimationEffect):
             points = self.geometry.points
             self._stars = [
                 (*self._rng.choice(points), self._rng.uniform(0, 2 * math.pi))
-                for _ in range(max(6, len(points) // 90))
+                for _ in range(
+                    max(4, round(len(points) / 90 * (0.3 + 1.4 * self.density)))
+                )
             ]
         for x, y, phase in self._stars:
             twinkle = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(now * 1.7 + phase))

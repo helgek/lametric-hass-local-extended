@@ -183,3 +183,39 @@ def test_active_effect_sensor_shows_the_stream() -> None:
     }
     coordinator.stream_template = None
     assert sensor.native_value == "Stream"
+
+
+def test_colour_presets_set_and_show_the_colours() -> None:
+    from custom_components.lametric_local_extended.color_presets import COLOR_PRESETS
+    from custom_components.lametric_local_extended.stream_device import (
+        PRESET_CUSTOM,
+        StreamColorPresetSelect,
+    )
+
+    coordinator = _coordinator()
+    coordinator.stream_custom = {}
+    coordinator.stream_light._renderer.effect.OPTIONS = frozenset({"colors"})
+    coordinator.stream_controls["colors"] = [[1, 2, 3]]
+    hass = MagicMock()
+    with patch("custom_components.lametric_local_extended.stream_device.dr.async_get"):
+        palettes = StreamColorPresetSelect(hass, coordinator)
+        countries = StreamColorPresetSelect(hass, coordinator, "countries")
+    assert palettes.current_option == PRESET_CUSTOM
+    name = next(iter(COLOR_PRESETS))
+    assert name[:2].isdigit()  # numbered as in the apps
+    asyncio.run(palettes.async_select_option(name))
+    colors = coordinator.stream_light._async_update_effect.await_args.kwargs["colors"]
+    coordinator.stream_controls["colors"] = [list(c) for c in colors]
+    assert palettes.current_option == name
+    assert not countries.entity_registry_enabled_default  # an "extra" group
+
+
+def test_show_switch_groups() -> None:
+    from custom_components.lametric_local_extended.stream_device import SHOW_GROUPS
+
+    assert SHOW_GROUPS["colors_11_19"]("color_11")
+    assert not SHOW_GROUPS["colors_11_19"]("color_10")
+    assert not SHOW_GROUPS["colors_11_19"]("color_preset")
+    assert SHOW_GROUPS["countries"]("color_preset_countries_overview")
+    assert SHOW_GROUPS["themes"]("color_preset_festival")
+    assert not SHOW_GROUPS["themes"]("color_preset")

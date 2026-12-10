@@ -99,7 +99,7 @@ from .sky_gradient import GradientEffect
 from .sky_layout import Grid, render_clock, stream_grid
 from .sky_mask import pixel_cell_map
 from .sky_motion import BreatheMotion, WavesMotion
-from .sky_pixels import PIXEL_EFFECTS, TEXT_DIRECTIONS
+from .sky_pixels import PIXEL_EFFECTS, TEXT_COLOR_MODES, TEXT_DIRECTIONS
 from .sky_render import (
     FADING_PIXELS_DEFAULTS,
     MAX_FPS,
@@ -399,6 +399,8 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     ),
     vol.Optional("text_size"): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=1)),
     vol.Optional("text_direction"): vol.In(list(TEXT_DIRECTIONS)),
+    vol.Optional("text_color_mode"): vol.In(list(TEXT_COLOR_MODES)),
+    vol.Optional("cycle"): bool,
     vol.Optional("flame_color"): vol.In(
         ["orange", "red", "blue/orange", "blue", "purple", "green"]
     ),

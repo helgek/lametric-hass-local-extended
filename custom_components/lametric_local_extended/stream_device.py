@@ -15,6 +15,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.components.button import ButtonEntity
+from homeassistant.components.image import ImageEntity
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_EFFECT,
@@ -29,20 +30,29 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.text import TextEntity
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.util import dt as dt_util
 
-from .color_presets import COLOR_PRESETS, number_labels, plain_name
+from .color_presets import (
+    COLOR_PRESETS,
+    COUNTRY_PRESETS,
+    THEMES,
+    number_labels,
+    plain_name,
+)
 from .const import CONF_ICON_LIBRARY, DOMAIN, LOGGER
 from .coordinator import LaMetricCoordinator
 from .entity import LaMetricEntity
 from .sky_animations import ALL_PATTERNS, ANIMATIONS, DIRECTIONS, PATTERNS
 from .sky_gif import GIF_FITS
 from .sky_motion import WAVE_COUNT, WAVE_SECONDS
-from .sky_pixels import TEXT_DIRECTIONS
+from .sky_pixels import TEXT_COLOR_MODES, TEXT_DIRECTIONS
+from .sky_render import MAX_FPS
 from .stream_templates import TEMPLATE_OFF, TEMPLATES
 
 SETTINGS_KEY: Final = "_settings"  # not a template: music player, last template
@@ -165,7 +175,7 @@ class StreamEntity(LaMetricEntity):
 class _LiveControl(StreamEntity):
     """Available while the renderer runs (Configuration on the device page)."""
 
-    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_category: EntityCategory | None = EntityCategory.CONFIG
 
     @property
     def available(self) -> bool:
@@ -540,7 +550,9 @@ def stream_selects(
         StreamFitSelect(hass, coordinator),
         StreamDirectionSelect(hass, coordinator),
         StreamTextDirectionSelect(hass, coordinator),
-        StreamColorPresetSelect(hass, coordinator),
+        StreamTextColorModeSelect(hass, coordinator),
+        *(StreamColorPresetSelect(hass, coordinator, group) for group in PRESET_GROUPS),
+        StreamGradientPresetSelect(hass, coordinator),
         StreamPreviewSelect(hass, coordinator),
     ]
 
@@ -553,6 +565,9 @@ def stream_switches(
         StreamClockSwitch(hass, coordinator),
         StreamWavesSwitch(hass, coordinator),
         StreamSparkleSwitch(hass, coordinator),
+        StreamCycleSwitch(hass, coordinator),
+        StreamLiftSwitch(hass, coordinator),
+        *(StreamShowSwitch(hass, coordinator, group) for group in SHOW_GROUPS),
     ]
 
 
@@ -576,6 +591,12 @@ def stream_numbers(
         StreamDensityNumber(hass, coordinator),
         StreamSizeNumber(hass, coordinator),
         StreamWindNumber(hass, coordinator),
+        StreamBarsNumber(hass, coordinator),
+        StreamFrameSizeNumber(hass, coordinator, "width"),
+        StreamFrameSizeNumber(hass, coordinator, "height"),
+        StreamFrameSecondsNumber(hass, coordinator),
+        StreamColorCyclingNumber(hass, coordinator),
+        StreamFpsNumber(hass, coordinator),
     ]
 
 
@@ -792,45 +813,352 @@ class StreamColorLight(_LiveControl, LightEntity):
 
 
 PRESET_CUSTOM: Final = "Custom"
+# the preset groups of the apps: palettes (shown), countries and the themes
+# ("extra", hidden until their Show switch is turned on)
+PRESET_GROUPS: Final[dict[str, tuple[str, dict[str, tuple[str, ...]]]]] = {
+    "": ("palettes", COLOR_PRESETS),
+    "countries": ("countries", COUNTRY_PRESETS),
+    **{key: (label, table) for key, (label, table) in THEMES.items()},
+}
 
 
-class StreamColorPresetSelect(_LiveControl, SelectEntity):
-    """Colour palettes (numbered, as the apps' "Colors preset: palettes").
+def _hex_rgb(value: str) -> tuple[int, int, int]:
+    value = value.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
 
-    Choosing one sets the effect's colours; "Custom" while they differ.
-    """
 
-    _key = "color_preset"
-    _attr_icon = "mdi:palette"
-    _attr_options = [PRESET_CUSTOM, *COLOR_PRESETS]
+def _hex(color: Any) -> str:
+    return "#{:02x}{:02x}{:02x}".format(*(int(c) for c in color))
+
+
+class _PresetLogic(_LiveControl):
+    """A preset group: which preset the effect's colours are, and setting one."""
+
+    _group = ""
+
+    def __init__(
+        self, hass: HomeAssistant, coordinator: LaMetricCoordinator, group: str = ""
+    ) -> None:
+        """Palettes ("") or a group of PRESET_GROUPS."""
+        self._group = group
+        self._key = f"color_preset_{group}" if group else "color_preset"
+        self._key += self._suffix
+        super().__init__(hass, coordinator)
+        label = PRESET_GROUPS[group][0]
+        if group:
+            self._attr_translation_key = f"stream_color_preset_group{self._suffix}"
+            self._attr_translation_placeholders = {"group": label}
+            self._attr_entity_registry_enabled_default = False
+
+    _suffix = ""
+
+    @property
+    def _table(self) -> dict[str, tuple[str, ...]]:
+        return PRESET_GROUPS[self._group][1]
 
     @property
     def available(self) -> bool:
         """For effects with colours."""
         return super().available and self._effect_takes("colors")
 
-    @property
-    def current_option(self) -> str | None:
-        """The palette the colours are, else Custom."""
+    def _current(self) -> str:
         colors = [tuple(c) for c in (self._controls.get("colors") or [])]
-        for name, values in COLOR_PRESETS.items():
+        for name, values in self._table.items():
             if [_hex_rgb(v) for v in values] == colors:
                 return name
         return PRESET_CUSTOM
 
+
+class StreamColorPresetSelect(_PresetLogic, SelectEntity):
+    """Colour presets (numbered, as the apps' "Colors preset: …").
+
+    Choosing one sets the effect's colours; "Custom" while they differ.
+    """
+
+    _attr_icon = "mdi:palette"
+
+    @property
+    def options(self) -> list[str]:
+        """Custom and the group's presets."""
+        return [PRESET_CUSTOM, *self._table]
+
+    @property
+    def current_option(self) -> str | None:
+        """The preset the colours are, else Custom."""
+        return self._current()
+
     async def async_select_option(self, option: str) -> None:
-        """Use the palette's colours."""
+        """Use the preset's colours."""
         if option == PRESET_CUSTOM:
             return
-        colors = [_hex_rgb(v) for v in COLOR_PRESETS[option]]
+        colors = [_hex_rgb(v) for v in self._table[option]]
         if self._controls.get("effect") == "gradient" and len(colors) < 2:
             colors = colors * 2
         await self._update(colors=colors)
 
 
-def _hex_rgb(value: str) -> tuple[int, int, int]:
-    value = value.lstrip("#")
-    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+class StreamPresetOverview(_PresetLogic, ImageEntity):
+    """All presets of a group as colour swatches (flags: as bands); the
+    chosen one framed, as the apps' preset overviews."""
+
+    _suffix = "_overview"
+    _attr_icon = "mdi:palette-swatch-variant"
+    _attr_content_type = "image/svg+xml"
+    _attr_entity_category: EntityCategory | None = None
+
+    def __init__(
+        self, hass: HomeAssistant, coordinator: LaMetricCoordinator, group: str = ""
+    ) -> None:
+        """Drawn again when the chosen preset changes."""
+        _PresetLogic.__init__(self, hass, coordinator, group)
+        ImageEntity.__init__(self, hass)
+        if not group:
+            self._attr_translation_key = "stream_color_preset_overview"
+        self._shown: str | None = None
+        self._attr_image_last_updated = dt_util.utcnow()
+
+    @property
+    def available(self) -> bool:
+        """Always (it also shows the presets while nothing runs)."""
+        return self.coordinator.last_update_success or self.coordinator.effect_active
+
+    def _handle_coordinator_update(self) -> None:
+        shown = self._current() if self._running else None
+        if shown != self._shown:
+            self._shown = shown
+            self._attr_image_last_updated = dt_util.utcnow()
+        super()._handle_coordinator_update()
+
+    async def async_image(self) -> bytes | None:
+        """The picture (SVG)."""
+        from .effect_entities import flags_svg, palettes_svg  # noqa: PLC0415
+
+        selected = self._current() if self._running else None
+        presets = [(n, list(c)) for n, c in self._table.items()]
+        if self._group == "countries":
+            svg = flags_svg(presets, selected=selected)
+        else:
+            svg = palettes_svg(presets, selected=selected)
+        return None if svg is None else svg.encode()
+
+
+def _lametric_gradients(coordinator: LaMetricCoordinator) -> list[dict[str, Any]]:
+    """The LaMetric app's named gradients (the longest list the SKY's apps
+    offer), empty until an app was analysed."""
+    settings = coordinator.app_settings
+    lists = getattr(settings, "_presets", {}) if settings is not None else {}
+    best: tuple[dict[str, Any], ...] = max(lists.values(), key=len, default=())
+    return [dict(p) for p in best if p.get("name")]
+
+
+def _gradient_colors(preset: dict[str, Any]) -> list[tuple[int, int, int]]:
+    stops = preset.get("values") or []
+    ordered = sorted(
+        (s for s in stops if isinstance(s, dict)),
+        key=lambda s: float(s.get("position", 0)),
+    )
+    return [_hex_rgb(str(s["color"])) for s in ordered if s.get("color")]
+
+
+class _GradientLogic(_LiveControl):
+    """The LaMetric app's gradients for the Gradient effect."""
+
+    @property
+    def available(self) -> bool:
+        """For the gradient effect, once the SKY's gradients are known."""
+        return (
+            super().available
+            and self._effect_takes("gradient_angle")
+            and bool(_lametric_gradients(self.coordinator))
+        )
+
+    def _labelled(self) -> dict[str, dict[str, Any]]:
+        presets = _lametric_gradients(self.coordinator)
+        names = [str(p["name"]) for p in presets]
+        return dict(zip(number_labels(names), presets, strict=True))
+
+    def _current(self) -> str:
+        colors = [tuple(c) for c in (self._controls.get("colors") or [])]
+        for label, preset in self._labelled().items():
+            if _gradient_colors(preset) == colors:
+                return label
+        return PRESET_CUSTOM
+
+
+class StreamGradientPresetSelect(_GradientLogic, SelectEntity):
+    """The LaMetric app's gradients ("001 Rainbow", …) for Gradient."""
+
+    _key = "gradient_preset"
+    _attr_icon = "mdi:gradient-vertical"
+
+    @property
+    def options(self) -> list[str]:
+        """Custom and the gradients, numbered as in the apps."""
+        return [PRESET_CUSTOM, *self._labelled()]
+
+    @property
+    def current_option(self) -> str | None:
+        """The gradient the colours are, else Custom."""
+        return self._current()
+
+    async def async_select_option(self, option: str) -> None:
+        """Use the gradient's colours."""
+        if option == PRESET_CUSTOM:
+            return
+        colors = _gradient_colors(self._labelled()[option])
+        if len(colors) < 2:
+            colors = colors * 2
+        await self._update(colors=colors)
+
+
+class StreamGradientPresetOverview(_GradientLogic, ImageEntity):
+    """The LaMetric app's gradients as bars; the one in use framed."""
+
+    _key = "gradient_preset_overview"
+    _attr_icon = "mdi:gradient-vertical"
+    _attr_content_type = "image/svg+xml"
+    _attr_entity_category: EntityCategory | None = None
+
+    def __init__(self, hass: HomeAssistant, coordinator: LaMetricCoordinator) -> None:
+        """Drawn again when the gradient in use changes."""
+        _GradientLogic.__init__(self, hass, coordinator)
+        ImageEntity.__init__(self, hass)
+        self._shown: str | None = None
+        self._attr_image_last_updated = dt_util.utcnow()
+
+    @property
+    def available(self) -> bool:
+        """Once the SKY's gradients are known."""
+        return self.coordinator.last_update_success and bool(
+            _lametric_gradients(self.coordinator)
+        )
+
+    def _handle_coordinator_update(self) -> None:
+        shown = self._current() if self._running else None
+        if shown != self._shown:
+            self._shown = shown
+            self._attr_image_last_updated = dt_util.utcnow()
+        super()._handle_coordinator_update()
+
+    async def async_image(self) -> bytes | None:
+        """The picture (SVG)."""
+        from .effect_entities import palettes_svg  # noqa: PLC0415
+
+        labelled = self._labelled()
+        presets = [
+            (n, [_hex(c) for c in _gradient_colors(p)]) for n, p in labelled.items()
+        ]
+        positions = {
+            n: sorted(float(s.get("position", 0)) for s in (p.get("values") or []))
+            for n, p in labelled.items()
+        }
+        svg = palettes_svg(
+            presets,
+            selected=self._current() if self._running else None,
+            gradient=True,
+            positions=positions,
+        )
+        return None if svg is None else svg.encode()
+
+
+def stream_preset_pictures(
+    hass: HomeAssistant, coordinator: LaMetricCoordinator
+) -> list[ImageEntity]:
+    """Overview pictures of the preset dropdowns."""
+    return [
+        *(StreamPresetOverview(hass, coordinator, group) for group in PRESET_GROUPS),
+        StreamGradientPresetOverview(hass, coordinator),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Show … switches (as the apps': whole groups of entities on or off)
+
+SHOW_GROUPS: Final[dict[str, Any]] = {
+    # colours 11-19
+    "colors_11_19": lambda tail: (
+        tail.startswith("color_")
+        and tail[6:].isdigit()
+        and int(tail[6:]) > COLOR_SLOTS_ENABLED
+    ),
+    "countries": lambda tail: tail.startswith("color_preset_countries"),
+    "themes": lambda tail: any(
+        tail.startswith(f"color_preset_{key}") for key in THEMES
+    ),
+}
+
+
+class StreamShowSwitch(StreamEntity, SwitchEntity):
+    """Show or hide a group of SKY Effects' entities (colours 11-19, the
+    country and theme presets), as the apps' Show … switches.
+
+    On while every entity of the group is enabled; turning it on enables
+    them (Home Assistant reloads the integration once), off disables them.
+    """
+
+    _attr_icon = "mdi:eye-plus-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self, hass: HomeAssistant, coordinator: LaMetricCoordinator, group: str
+    ) -> None:
+        """One of SHOW_GROUPS."""
+        self._group = group
+        self._key = f"show_{group}"
+        super().__init__(hass, coordinator)
+        self._members: list[er.RegistryEntry] | None = None
+
+    def _entries(self) -> list[er.RegistryEntry]:
+        if self._members is None:
+            registry = er.async_get(self.hass)
+            prefix = f"{self.coordinator.data.serial_number}-stream_"
+            member = SHOW_GROUPS[self._group]
+            self._members = [
+                entry
+                for entry in er.async_entries_for_config_entry(
+                    registry, self.coordinator.config_entry.entry_id
+                )
+                if entry.unique_id.startswith(prefix)
+                and entry.unique_id != self.unique_id
+                and member(entry.unique_id.removeprefix(prefix))
+            ]
+        return self._members
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the registry (entities enabled elsewhere)."""
+        await super().async_added_to_hass()
+
+        @callback
+        def changed(_event: Any) -> None:
+            self._members = None
+            self.async_write_ha_state()
+
+        self.async_on_remove(
+            self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, changed)
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Whether the whole group is shown."""
+        entries = self._entries()
+        return bool(entries) and all(e.disabled_by is None for e in entries)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Enable the group."""
+        registry = er.async_get(self.hass)
+        for entry in self._entries():
+            if entry.disabled_by is not None:
+                registry.async_update_entity(entry.entity_id, disabled_by=None)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disable the group."""
+        registry = er.async_get(self.hass)
+        for entry in self._entries():
+            if entry.disabled_by is None:
+                registry.async_update_entity(
+                    entry.entity_id,
+                    disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+                )
 
 
 class StreamBackgroundLight(_LiveControl, LightEntity):
@@ -1233,6 +1561,175 @@ class StreamTextDirectionSelect(_OptionSelect):
     _default = "left"
     _attr_icon = "mdi:arrow-left-right"
     _attr_options = list(TEXT_DIRECTIONS)
+
+
+class StreamTextColorModeSelect(_OptionSelect):
+    """How several colours colour the text."""
+
+    _key = "text_color_mode"
+    _option = "text_color_mode"
+    _default = "letters"
+    _attr_icon = "mdi:format-color-text"
+    _attr_options = list(TEXT_COLOR_MODES)
+
+
+class StreamBarsNumber(_OptionNumber):
+    """Number of bars of Level (arrangement "Whole canvas")."""
+
+    _key = "bars"
+    _option = "bars"
+    _default = 9
+    _attr_icon = "mdi:poll"
+    _attr_native_min_value = 1
+    _attr_native_max_value = 32
+    _attr_native_step = 1
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the number of bars."""
+        await self._update(bars=int(value))
+
+
+class StreamFrameSizeNumber(_OptionNumber):
+    """Width / height of one frame of a sprite sheet (0: a plain picture)."""
+
+    _takes = "frame_width"
+    _attr_icon = "mdi:view-grid-outline"
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = 4096
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "px"
+
+    def __init__(
+        self, hass: HomeAssistant, coordinator: LaMetricCoordinator, side: str
+    ) -> None:
+        """``side``: width or height."""
+        self._key = self._option = f"frame_{side}"
+        super().__init__(hass, coordinator)
+
+    @property
+    def native_value(self) -> float | None:
+        """The frame size (0: no sprite sheet)."""
+        value = self._options.get(self._option)
+        return float(value) if isinstance(value, int | float) else 0.0
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Cut the picture into frames of this size (0: whole picture)."""
+        await self._update(**{self._option: int(value) or None})
+
+
+class StreamFrameSecondsNumber(_OptionNumber):
+    """How long each frame of a sprite sheet is shown."""
+
+    _key = "frame_seconds"
+    _option = "frame_seconds"
+    _default = 0.1
+    _attr_icon = "mdi:timer-outline"
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0.02
+    _attr_native_max_value = 10
+    _attr_native_step = 0.01
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+
+
+class StreamColorCyclingNumber(_LiveControl, NumberEntity):
+    """Gradient: the colours keep moving on through themselves (0 = off)."""
+
+    _key = "color_cycling"
+    _attr_icon = "mdi:palette-swatch-variant"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+    @property
+    def available(self) -> bool:
+        """For the gradient effect."""
+        return super().available and self._effect_takes("dynamics")
+
+    @property
+    def native_value(self) -> float | None:
+        """The speed of the colour change."""
+        dynamics = self._options.get("dynamics")
+        if not isinstance(dynamics, dict):
+            return 0.0
+        return round(float(dynamics.get("speed", 0)) * 100)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Start, change or stop the colour change."""
+        if value <= 0:
+            await self._update(dynamics=None)
+            return
+        colors = [tuple(c) for c in (self._controls.get("colors") or [])]
+        if len(colors) < 2:
+            raise HomeAssistantError("Colour cycling needs at least 2 colours")
+        await self._update(dynamics={"palette": colors, "speed": value / 100})
+
+
+class StreamFpsNumber(_LiveControl, NumberEntity):
+    """Frames per second sent to the SKY."""
+
+    _key = "fps"
+    _attr_icon = "mdi:filmstrip"
+    _attr_native_min_value = 1
+    _attr_native_max_value = MAX_FPS
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "fps"
+
+    @property
+    def native_value(self) -> float | None:
+        """The target rate."""
+        renderer = self._renderer
+        return float(renderer.fps) if renderer is not None else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the rate."""
+        await self._update(fps=int(value))
+
+
+class _OptionSwitch(_LiveControl, SwitchEntity):
+    """An on/off option of the running effect."""
+
+    _option = ""
+
+    @property
+    def available(self) -> bool:
+        """For effects with this option."""
+        return super().available and self._effect_takes(self._option)
+
+    @property
+    def is_on(self) -> bool:
+        """The option."""
+        value = self._options.get(self._option)
+        if value is None:
+            value = self._effect_value(self._option)
+        if self._option == "lift_brightness" and value is None:
+            value = self._effect_value("lift")
+        return bool(value)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """On."""
+        await self._update(**{self._option: True})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Off."""
+        await self._update(**{self._option: False})
+
+
+class StreamCycleSwitch(_OptionSwitch):
+    """Zones: the colours move on from panel to panel (speed: Speed)."""
+
+    _key = "cycle"
+    _option = "cycle"
+    _attr_icon = "mdi:rotate-right"
+
+
+class StreamLiftSwitch(_OptionSwitch):
+    """Gradient: dimmed colours shown brighter (the SKY looks darker)."""
+
+    _key = "lift_brightness"
+    _option = "lift_brightness"
+    _attr_icon = "mdi:brightness-auto"
 
 
 class _ShareNumber(_OptionNumber):

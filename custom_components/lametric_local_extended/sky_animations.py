@@ -684,7 +684,7 @@ class FirefliesEffect(_Animation):
     ``density``: how many; ``colors``: their light.
     """
 
-    OPTIONS = frozenset({"colors", "background", "speed", "density"})
+    OPTIONS = frozenset({"colors", "background", "speed", "density", "size"})
     COLORS = ((200, 255, 60), (255, 220, 80))
     BACKGROUND = (0, 8, 4)
     DEFAULTS: Mapping[str, Any] = {"density": 0.5}
@@ -729,8 +729,9 @@ class FirefliesEffect(_Animation):
             phase = ((t + fly[4]) % fly[5]) / fly[5]
             light = max(0.12, math.sin(phase * math.pi * 2)) if phase < 0.5 else 0.12
             colour = _scaled(self.colors[int(fly[6]) % len(self.colors)], light)
+            r = 0.6 + 1.8 * self.size  # 1.5 at the middle size
             draw.ellipse(
-                [fly[0] - 1.5, fly[1] - 1.5, fly[0] + 1.5, fly[1] + 1.5],
+                [fly[0] - r, fly[1] - r, fly[0] + r, fly[1] + r],
                 fill=_scaled(colour, 0.35),
             )
             draw.point((fly[0], fly[1]), fill=colour)
@@ -738,9 +739,12 @@ class FirefliesEffect(_Animation):
 
 
 class WarpEffect(_Animation):
-    """Stars flying out of the middle, faster and brighter as they come."""
+    """Stars flying out of the middle, faster and brighter as they come.
 
-    OPTIONS = frozenset({"colors", "background", "speed", "density"})
+    ``direction`` backward: they fly into the middle instead.
+    """
+
+    OPTIONS = frozenset({"colors", "background", "speed", "density", "direction"})
     COLORS = ((255, 255, 255), (150, 190, 255))
     DEFAULTS: Mapping[str, Any] = {"density": 0.5}
 
@@ -774,10 +778,13 @@ class WarpEffect(_Animation):
             kept.append(star)
             dx, dy = math.cos(star[0]), math.sin(star[0]) * 0.6
             light = min(1.0, 0.3 + star[1] / far * 1.6)
+            near, out = before, star[1]
+            if self.direction == "backward":  # from the edge into the middle
+                near, out = far - before, far - star[1]
             draw.line(
                 [
-                    (cx + dx * before, cy + dy * before),
-                    (cx + dx * star[1], cy + dy * star[1]),
+                    (cx + dx * near, cy + dy * near),
+                    (cx + dx * out, cy + dy * out),
                 ],
                 fill=_scaled(self.colors[int(star[2]) % len(self.colors)], light),
             )
@@ -863,7 +870,7 @@ class BubblesEffect(_Animation):
 class ConfettiEffect(_Animation):
     """Colourful flakes tumbling down (they flash as they turn)."""
 
-    OPTIONS = frozenset({"colors", "background", "speed", "density", "wind"})
+    OPTIONS = frozenset({"colors", "background", "speed", "density", "wind", "size"})
     COLORS = (
         (255, 40, 80),
         (255, 200, 0),
@@ -908,8 +915,16 @@ class ConfettiEffect(_Animation):
             colour = _scaled(
                 self.colors[int(f[5]) % len(self.colors)], 0.3 + 0.7 * turn
             )
-            if turn > 0.5:
-                draw.line([(f[0], f[1]), (f[0] + 1, f[1])], fill=colour)
+            length = round(self.size * 2)  # 1 at the middle size
+            thick = self.size > 0.75
+            if turn > 0.5 and length:
+                draw.line(
+                    [(f[0], f[1]), (f[0] + length, f[1])],
+                    fill=colour,
+                    width=2 if thick else 1,
+                )
+            elif thick:
+                draw.rectangle([f[0], f[1], f[0] + 1, f[1] + 1], fill=colour)
             else:
                 draw.point((f[0], f[1]), fill=colour)
         self._flakes = kept

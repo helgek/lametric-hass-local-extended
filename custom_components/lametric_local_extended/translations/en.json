@@ -186,6 +186,15 @@
             },
             "stream_template_preview": {
                 "name": "Template preview"
+            },
+            "stream_color_preset_overview": {
+                "name": "Colors preset: palettes overview"
+            },
+            "stream_color_preset_group_overview": {
+                "name": "Colors preset: {group} overview (extra)"
+            },
+            "stream_gradient_preset_overview": {
+                "name": "Gradient preset overview (LaMetric)"
             }
         },
         "light": {
@@ -193,13 +202,13 @@
                 "name": "Effect"
             },
             "stream_color": {
-                "name": "Colour {number}"
+                "name": "Color {number}"
             },
             "stream_background": {
                 "name": "Background"
             },
             "stream_clock_rgb": {
-                "name": "Clock colour (custom)"
+                "name": "Clock color (custom)"
             }
         },
         "number": {
@@ -253,6 +262,24 @@
             },
             "stream_wind": {
                 "name": "Wind"
+            },
+            "stream_bars": {
+                "name": "Bars"
+            },
+            "stream_frame_width": {
+                "name": "Sprite sheet: frame width"
+            },
+            "stream_frame_height": {
+                "name": "Sprite sheet: frame height"
+            },
+            "stream_frame_seconds": {
+                "name": "Sprite sheet: frame duration"
+            },
+            "stream_color_cycling": {
+                "name": "Color cycling"
+            },
+            "stream_fps": {
+                "name": "Frames per second"
             }
         },
         "select": {
@@ -295,7 +322,7 @@
                 "name": "Template"
             },
             "stream_clock_color": {
-                "name": "Clock colour"
+                "name": "Clock color"
             },
             "stream_music_player": {
                 "name": "Music player"
@@ -312,7 +339,7 @@
                 }
             },
             "stream_flame_color": {
-                "name": "Flame colour",
+                "name": "Flame color",
                 "state": {
                     "orange": "Orange",
                     "red": "Red",
@@ -371,6 +398,20 @@
             },
             "stream_color_preset": {
                 "name": "Colors preset: palettes"
+            },
+            "stream_text_color_mode": {
+                "name": "Text color mode",
+                "state": {
+                    "letters": "Letters in turn",
+                    "gradient": "Gradient over the text",
+                    "cycle": "Whole text changing"
+                }
+            },
+            "stream_color_preset_group": {
+                "name": "Colors preset: {group} (extra)"
+            },
+            "stream_gradient_preset": {
+                "name": "Gradient preset (LaMetric)"
             }
         },
         "sensor": {
@@ -413,6 +454,21 @@
             },
             "stream_sparkle": {
                 "name": "Sparkle"
+            },
+            "stream_cycle": {
+                "name": "Cycle through colors"
+            },
+            "stream_lift_brightness": {
+                "name": "Lift dimmed colors"
+            },
+            "stream_show_colors_11_19": {
+                "name": "Show colors 11-19"
+            },
+            "stream_show_countries": {
+                "name": "Show Colors preset: countries (extra)"
+            },
+            "stream_show_themes": {
+                "name": "Show Colors preset: themes (extra)"
             }
         },
         "binary_sensor": {

@@ -7,6 +7,15 @@
 - SKY Effects: "Colors preset: palettes" select (numbered, as the apps).
 - Readable names for direction, pattern, picture fit, level arrangement and
   flame colour.
+- SKY Effects as the apps: colour presets for countries and the themes
+  ("extra", with overview pictures and Show switches), the LaMetric app's
+  gradients for Gradient, "Show colors 11-19", "color" in the English names.
+- New settings: bars (Level), frames per second, colour cycling and lifting
+  dimmed colours (Gradient), sprite sheet frame size and duration (Pixel
+  art), cycling colours (Zones), text colour mode (letters in turn, gradient,
+  whole text changing), warp direction, density for rain, matrix, shooting
+  stars and fireworks, wind for rain and matrix, size for fireworks,
+  fireflies and confetti.
 
 ## 1.0.0b39 (unreleased)
 

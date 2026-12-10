@@ -186,6 +186,15 @@
             },
             "stream_template_preview": {
                 "name": "Vorlagen-Vorschau"
+            },
+            "stream_color_preset_overview": {
+                "name": "Farb-Preset: Paletten-Übersicht"
+            },
+            "stream_color_preset_group_overview": {
+                "name": "Farb-Preset: {group} Übersicht (extra)"
+            },
+            "stream_gradient_preset_overview": {
+                "name": "Verlaufs-Preset Übersicht (LaMetric)"
             }
         },
         "light": {
@@ -253,6 +262,24 @@
             },
             "stream_wind": {
                 "name": "Wind"
+            },
+            "stream_bars": {
+                "name": "Balken"
+            },
+            "stream_frame_width": {
+                "name": "Sprite-Sheet: Bildbreite"
+            },
+            "stream_frame_height": {
+                "name": "Sprite-Sheet: Bildhöhe"
+            },
+            "stream_frame_seconds": {
+                "name": "Sprite-Sheet: Bilddauer"
+            },
+            "stream_color_cycling": {
+                "name": "Farbwechsel"
+            },
+            "stream_fps": {
+                "name": "Bilder pro Sekunde"
             }
         },
         "select": {
@@ -362,6 +389,20 @@
             },
             "stream_color_preset": {
                 "name": "Farb-Preset: Paletten"
+            },
+            "stream_text_color_mode": {
+                "name": "Textfarb-Modus",
+                "state": {
+                    "letters": "Buchstaben reihum",
+                    "gradient": "Verlauf über den Text",
+                    "cycle": "Ganzer Text wechselnd"
+                }
+            },
+            "stream_color_preset_group": {
+                "name": "Farb-Preset: {group} (extra)"
+            },
+            "stream_gradient_preset": {
+                "name": "Verlaufs-Preset (LaMetric)"
             }
         },
         "sensor": {
@@ -395,6 +436,21 @@
             },
             "stream_sparkle": {
                 "name": "Funkeln"
+            },
+            "stream_cycle": {
+                "name": "Farben durchwechseln"
+            },
+            "stream_lift_brightness": {
+                "name": "Gedimmte Farben anheben"
+            },
+            "stream_show_colors_11_19": {
+                "name": "Farben 11-19 anzeigen"
+            },
+            "stream_show_countries": {
+                "name": "Farb-Preset: Länder (extra) anzeigen"
+            },
+            "stream_show_themes": {
+                "name": "Farb-Preset: Themen (extra) anzeigen"
             }
         },
         "binary_sensor": {

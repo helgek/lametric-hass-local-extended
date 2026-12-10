@@ -32,6 +32,7 @@ from .stream_device import (
     DEFAULT_TEMPLATE,
     preview_canvas,
     stream_device_info,
+    stream_preset_pictures,
     stream_settings,
     template_options,
 )
@@ -68,6 +69,7 @@ async def async_setup_entry(
                 LaMetricStreamPreview(hass, coordinator, on_sky=True),
                 StreamTemplatesOverview(hass, coordinator),
                 StreamTemplatePreview(hass, coordinator),
+                *stream_preset_pictures(hass, coordinator),
             ]
         )
     app_settings = coordinator.app_settings

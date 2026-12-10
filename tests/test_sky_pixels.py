@@ -114,6 +114,47 @@ def test_text_letters_take_the_colours_in_turn() -> None:
     assert any(b > 150 and r == 0 for r, _, b in shown)  # blue letter
 
 
+def test_zones_cycle_the_colours() -> None:
+    colors = [(255, 0, 0), (0, 0, 255)]
+    effect = ZonesEffect(W, H, {"colors": colors, "transition": 0, "cycle": True})
+    effect.grid = GRID
+    start = effect._cycle_began
+    first = effect.render(start).getpixel((5, H // 2))
+    later = effect.render(start + 2.0).getpixel((5, H // 2))  # one step on
+    assert first == (255, 0, 0) and later == (0, 0, 255)
+
+
+def test_text_gradient_and_cycling_colours() -> None:
+    colors = [(255, 0, 0), (0, 0, 255)]
+    gradient = TextEffect(
+        W, H, {"text": "ABCDE", "colors": colors, "text_color_mode": "gradient"}
+    )
+    shown = set(gradient._strip.getdata())
+    assert any(r > 60 and b > 60 for r, _, b in shown)  # mixed in the middle
+    cycle = TextEffect(
+        W, H, {"text": "AB", "colors": colors, "text_color_mode": "cycle"}
+    )
+    cycle.render(cycle.started + 0.0)
+    assert cycle.color == (255, 0, 0)
+    cycle.render(cycle.started + 2.0)
+    assert cycle.color == (0, 0, 255)
+
+
+@pytest.mark.parametrize("name", ["rain", "matrix", "fireworks", "shooting_stars"])
+def test_particle_effects_take_density(name: str) -> None:
+    sparse = EFFECTS[name](W, H, {"colors": [(255, 255, 255)], "density": 0.0})
+    dense = EFFECTS[name](W, H, {"colors": [(255, 255, 255)], "density": 1.0})
+    for effect in (sparse, dense):
+        effect._rng.seed(1)
+    lit = []
+    for effect in (sparse, dense):
+        total = 0
+        for step in range(150):
+            total += _lit(effect.render(100 + step / 30))
+        lit.append(total)
+    assert lit[1] > lit[0]
+
+
 def test_level_bars_follow_the_level() -> None:
     effect = LevelEffect(W, H, {"level": 0.1, "bpm": 60})
     low = _lit(effect.render(10.0))

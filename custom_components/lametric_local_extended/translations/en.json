@@ -283,6 +283,9 @@
             },
             "stream_fps": {
                 "name": "Frames per second"
+            },
+            "stream_candle_count": {
+                "name": "Candle count (0 = by density)"
             }
         },
         "select": {

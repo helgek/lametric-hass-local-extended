@@ -283,6 +283,9 @@
             },
             "stream_fps": {
                 "name": "Bilder pro Sekunde"
+            },
+            "stream_candle_count": {
+                "name": "Anzahl Kerzen (0 = nach Dichte)"
             }
         },
         "select": {

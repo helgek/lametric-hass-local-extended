@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b41 (unreleased)
+
+- Candles: "Candle count" (0 = by density), larger sizes (a candle can reach
+  over several panels), placed so the flames show; template "Candles (three
+  large)".
+- Templates overview: the templates numbered as in the dropdowns.
+
 ## 1.0.0b40 (unreleased)
 
 - SKY Effects: templates numbered in the dropdowns as the apps' styles and

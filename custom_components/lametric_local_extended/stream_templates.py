@@ -258,6 +258,12 @@ TEMPLATES: Final[dict[str, dict[str, Any]]] = {
         "size": 0.4,
     },
     "Candles (one per panel)": {"effect": "candle", "candle_layout": "panels"},
+    "Candles (three large)": {
+        "effect": "candle",
+        "candle_style": "pillar",
+        "candle_count": 3,
+        "size": 1.0,
+    },
     # ---- nature ------------------------------------------------------------
     "Aurora": {"effect": "aurora"},
     "Aurora (pink)": {

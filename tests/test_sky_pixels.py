@@ -404,3 +404,14 @@ def test_candles_kinds_sizes_and_arrangements() -> None:
     assert {c.style for c in per_panel._candles} == {"taper"}
     with pytest.raises(ValueError, match="candle_style"):
         per_panel.update({"candle_style": "lantern"})
+
+
+def test_a_few_large_candles() -> None:
+    from custom_components.lametric_local_extended.sky_animations import CandleEffect
+
+    effect = CandleEffect(W, H, {"candle_count": 2, "size": 1.0})
+    effect.grid = GRID
+    effect.render(100)
+    assert effect._candles is not None and len(effect._candles) == 2
+    with pytest.raises(ValueError, match="candle_count"):
+        effect.update({"candle_count": 999})

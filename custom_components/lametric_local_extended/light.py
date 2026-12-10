@@ -99,6 +99,7 @@ from .sky_animations import (
     CANDLE_LAYOUTS,
     CANDLE_STYLES,
     DIRECTIONS,
+    MAX_CANDLES,
 )
 from .sky_gif import GIF_FITS, GifEffect
 from .sky_gradient import GradientEffect
@@ -409,6 +410,9 @@ RENDERER_OPTIONS: dict[Any, Any] = {
     vol.Optional("cycle"): bool,
     vol.Optional("candle_style"): vol.In(list(CANDLE_STYLES)),
     vol.Optional("candle_layout"): vol.In(list(CANDLE_LAYOUTS)),
+    vol.Optional("candle_count"): vol.All(
+        vol.Coerce(int), vol.Range(min=0, max=MAX_CANDLES)
+    ),
     vol.Optional("shuffle"): vol.Coerce(float),
     vol.Optional("flame_color"): vol.In(
         ["orange", "red", "blue/orange", "blue", "purple", "green"]

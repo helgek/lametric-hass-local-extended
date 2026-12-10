@@ -209,6 +209,7 @@ class _Animation(_LayoutEffect):
 
 CANDLE_STYLES = ("mixed", "pillar", "taper", "tealight", "flame")
 CANDLE_LAYOUTS = ("scattered", "panels")
+MAX_CANDLES = 60
 # wax tones the candles are made of (lit by their flames)
 WAX = ((250, 236, 210), (245, 225, 190), (255, 246, 232), (236, 214, 178))
 
@@ -256,8 +257,9 @@ class CandleEffect(_Animation):
     ``candle_style``: ``mixed`` (default), ``pillar``, ``taper``,
     ``tealight`` or ``flame`` (only flames); ``candle_layout``:
     ``scattered`` (anywhere, also cut by the panel edges) or ``panels``
-    (one per panel); ``density`` = how many, ``size`` = how large (each
-    candle varies around it), ``intensity`` = flicker, ``wind`` = gusts.
+    (one per panel); ``candle_count`` = how many (0: by ``density``),
+    ``size`` = how large (each candle varies around it; large ones reach
+    over several panels), ``intensity`` = flicker, ``wind`` = gusts.
     Any ``shuffle`` value places them anew.
     """
 
@@ -273,6 +275,7 @@ class CandleEffect(_Animation):
             "density",
             "candle_style",
             "candle_layout",
+            "candle_count",
             "shuffle",
         }
     )
@@ -285,6 +288,7 @@ class CandleEffect(_Animation):
         "density": 0.4,
         "candle_style": "mixed",
         "candle_layout": "scattered",
+        "candle_count": 0,
     }
 
     def setup(self) -> None:
@@ -314,9 +318,19 @@ class CandleEffect(_Animation):
                     f"candle_layout must be one of {', '.join(CANDLE_LAYOUTS)}"
                 )
             self.candle_layout = options["candle_layout"]
-        if {"candle_style", "candle_layout", "density", "size", "shuffle"} & set(
-            options
-        ):
+        if "candle_count" in options:
+            count = int(options["candle_count"])
+            if not 0 <= count <= MAX_CANDLES:
+                raise ValueError(f"candle_count must be between 0 and {MAX_CANDLES}")
+            self.candle_count = count
+        if {
+            "candle_style",
+            "candle_layout",
+            "candle_count",
+            "density",
+            "size",
+            "shuffle",
+        } & set(options):
             self._candles = None
 
     def _style(self) -> str:
@@ -331,7 +345,9 @@ class CandleEffect(_Animation):
         geometry = self.geometry
         heights = sorted(y1 - y0 for _, y0, _, y1 in geometry.boxes) or [self.height]
         unit = heights[len(heights) // 2]  # a panel's height
-        base_scale = 0.45 + 1.1 * self.size
+        # 1 at the middle size; up to about 2.5 (a candle over two or three
+        # panels), down to about 0.4
+        base_scale = 6 ** (self.size - 0.5)
         candles: list[_Candle] = []
         if self.candle_layout == "panels":
             for x0, y0, x1, y1 in geometry.boxes:
@@ -340,25 +356,33 @@ class CandleEffect(_Animation):
                 scale = base_scale * self._rng.uniform(0.75, 1.2)
                 candles.append(_Candle(self._rng, x, base, self._style(), unit, scale))
         else:
-            count = max(1, round(len(geometry.boxes) * (0.3 + 2.2 * self.density)))
+            count = self.candle_count or max(
+                1, round(len(geometry.boxes) * (0.3 + 2.2 * self.density))
+            )
             points = geometry.points
             for _ in range(count):
                 scale = base_scale * self._rng.uniform(0.55, 1.45)
                 candle = _Candle(self._rng, 0, 0, self._style(), unit, scale)
-                # a few tries for a spot where the flame shows and that is
-                # not right on another candle (the wax may be cut off)
-                for _try in range(12):
+                # tries for a spot where the flame shows and that is not right
+                # on another candle (the wax may be cut off); else the spot
+                # where most of the flame shows
+                best: tuple[float, float, float] | None = None
+                for _try in range(40):
                     x, y = self._rng.choice(points)
                     flame_top = y - candle.body_h - candle.flame_h * 0.8
                     top = geometry.top[int(x)]
-                    shows = top is None or flame_top >= top - 1
+                    room = flame_top - (top if top is not None else 0) + 1
                     free = all(
                         abs(c.x - x) > c.body_w + 2 or abs(c.base - y) > 3
                         for c in candles
                     )
-                    if shows and free:
+                    score = min(room, 0.0) - (0 if free else 1000)
+                    if best is None or score > best[2]:
+                        best = (float(x), float(y), score)
+                    if room >= 0 and free:
                         break
-                candle.x, candle.base = float(x), float(y)
+                assert best is not None
+                candle.x, candle.base = best[0], best[1]
                 candles.append(candle)
         candles.sort(key=lambda c: c.base)
         return candles

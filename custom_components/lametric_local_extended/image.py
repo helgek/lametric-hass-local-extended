@@ -30,6 +30,7 @@ from .sky_layout import SkyLayout
 from .sky_mask import render_preview, render_stream_preview
 from .stream_device import (
     DEFAULT_TEMPLATE,
+    LABEL_OF_TEMPLATE,
     preview_canvas,
     stream_device_info,
     stream_preset_pictures,
@@ -395,8 +396,10 @@ class StreamTemplatesOverview(_TemplatePicture):
         return json.dumps(custom, sort_keys=True, default=str)
 
     def _draw(self, layout: SkyLayout, width: int, height: int) -> bytes:
+        # numbered as in the dropdowns ("07 Break")
         templates = {
-            name: template_options(self.coordinator, name) for name in TEMPLATES
+            LABEL_OF_TEMPLATE[name]: template_options(self.coordinator, name)
+            for name in TEMPLATES
         }
         return render_templates_overview(templates, layout, width, height)
 

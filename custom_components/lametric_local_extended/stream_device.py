@@ -55,6 +55,7 @@ from .sky_animations import (
     CANDLE_LAYOUTS,
     CANDLE_STYLES,
     DIRECTIONS,
+    MAX_CANDLES,
     PATTERNS,
 )
 from .sky_gif import GIF_FITS
@@ -602,6 +603,7 @@ def stream_numbers(
         StreamSizeNumber(hass, coordinator),
         StreamWindNumber(hass, coordinator),
         StreamBarsNumber(hass, coordinator),
+        StreamCandleCountNumber(hass, coordinator),
         StreamFrameSizeNumber(hass, coordinator, "width"),
         StreamFrameSizeNumber(hass, coordinator, "height"),
         StreamFrameSecondsNumber(hass, coordinator),
@@ -1602,6 +1604,21 @@ class StreamCandleLayoutSelect(_OptionSelect):
     _default = "scattered"
     _attr_icon = "mdi:scatter-plot-outline"
     _attr_options = list(CANDLE_LAYOUTS)
+
+
+class StreamCandleCountNumber(_OptionNumber):
+    """How many candles (0: by Density)."""
+
+    _key = "candle_count"
+    _option = "candle_count"
+    _attr_icon = "mdi:candle"
+    _attr_native_min_value = 0
+    _attr_native_max_value = MAX_CANDLES
+    _attr_native_step = 1
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the number of candles."""
+        await self._update(candle_count=int(value))
 
 
 class StreamShuffleButton(_LiveControl, ButtonEntity):

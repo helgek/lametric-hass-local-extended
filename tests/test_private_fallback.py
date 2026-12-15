@@ -85,8 +85,7 @@ def test_stream_ended_elsewhere_is_noticed_after_two_slow_polls() -> None:
 
     coordinator = MagicMock()
     coordinator._stream_gone_polls = 0
-    state = MagicMock()
-    coordinator._async_fetch_device_state = AsyncMock(return_value=state)
+    coordinator._async_fetch_device_state = AsyncMock()
     stream = MagicMock(status="idle")
 
     async def stream_state():
@@ -95,7 +94,10 @@ def test_stream_ended_elsewhere_is_noticed_after_two_slow_polls() -> None:
 
     type(coordinator.device).stream_state = property(lambda _self: stream_state())
     poll = LaMetricCoordinator._async_poll_during_stream
-    assert asyncio.run(poll(coordinator, MagicMock())) is state
+    last = MagicMock()
+    # only the stream status is read; the device state stays as it was
+    assert asyncio.run(poll(coordinator, last)) is last
+    coordinator._async_fetch_device_state.assert_not_awaited()
     coordinator.config_entry.async_create_background_task.assert_not_called()
     assert coordinator.device.reads_allowed is False
     asyncio.run(poll(coordinator, MagicMock()))

@@ -45,6 +45,7 @@ class _FakeDevice:
         self._state = state
         self._apps = {} if apps is None else apps
         self._stream_state = stream_state
+        self.stop_stream = AsyncMock()
 
     @property
     def state(self):
@@ -783,6 +784,8 @@ def test_receiving_status_does_not_pause_a_new_coordinator(
 
     assert result == sky_state
     assert coordinator.apps == {}
+    # a stream left over from before Home Assistant started is stopped
+    device.stop_stream.assert_awaited_once()
 
 
 def test_layout_and_masks_are_served_stale_while_streaming(
@@ -962,3 +965,15 @@ def test_masks_are_loaded_ahead_and_stop_for_a_stream(
         coordinator.stream_active = False
         asyncio.run(coordinator.async_prefetch_sky_masks())
     assert loaded == ["1", "2", "3"]
+
+
+def test_masks_incomplete_ignores_masks_that_cannot_be_loaded(
+    device_state: DeviceState,
+) -> None:
+    coordinator, _ = _paused_coordinator(device_state, MagicMock(status="idle"))
+    assert coordinator.masks_incomplete  # nothing loaded yet
+    coordinator._mask_catalog = {"1": ("Lines", "/a.svg"), "2": ("Bad", "/b.svg")}
+    coordinator._mask_images = {"1": b"png"}
+    assert coordinator.masks_incomplete
+    coordinator._mask_failed = {"2"}
+    assert not coordinator.masks_incomplete

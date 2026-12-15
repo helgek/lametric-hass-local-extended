@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0b61 (unreleased)
+
+From the original integration (ElectroAttacks/lametric-hass-local v6.3.1-v6.3.5):
+
+- Requires Home Assistant **2026.12.2** (orjson vulnerability; HA ships the
+  meteorjson fork) and **lametric-py 3.0**, which no longer retries requests
+  itself (retries stay in the integration's own poll: one retry after 2 s,
+  failed polls bridged with the last state). The stream guard now wraps
+  `_handle_api_request`, where lametric-py 3 sends every request.
+- During a stream only the stream status is read (every two minutes), not
+  the full device state, which the SKY is slow to answer while busy with
+  frames; it is read right after the stream ends.
+- Frames are sent at a fixed rate: after each frame only the rest of the
+  period is waited (no catching up, none skipped).
+- A stream left over from before Home Assistant started (the SKY still
+  receiving, nothing sent by this integration) is stopped at the first
+  poll.
+- Masks missing before a stream are loaded again on idle polls (at most once
+  a minute) until all are there; masks that cannot be loaded are not asked
+  again until the mask list changes.
+
 ## 1.0.0b60 (unreleased)
 
 - Search results are numbered ("12. …", counted over all pages): the

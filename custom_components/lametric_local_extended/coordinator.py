@@ -155,6 +155,8 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self._last_mask_refresh: float | None = None
         self._mask_rasters: dict[tuple[str, Grid, int, int], bytes] = {}
         self._mask_images: dict[str, bytes] = {}
+        self._mask_failed: set[str] = set()  # not loadable: not asked again
+        self._last_prefetch_try = 0.0
         self.mask_catalog_revision = 0
         self.selected_mask_id: str | None = None
         self._mask_store = sky_mask_store(hass, config_entry.entry_id)
@@ -175,6 +177,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self._display_store_loaded = False
         self._last_display_on: bool | None = None
         self._maybe_rebooted = True  # first poll: the SKY may have restarted
+        self._first_stream_check = True  # a stream left over from before?
         self.lab = Polling()
         self._prev_on: bool | None = None
         self._failed_polls = 0
@@ -287,22 +290,35 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             # shown again: read every effect now (skipped while it was off)
             self.app_settings.async_request_full()
         self._prev_on = is_on if isinstance(is_on, bool) else self._prev_on
+        if (
+            device_state.model == DeviceModels.SKY
+            and not self._prefetching_masks
+            and not self.streaming
+            and self.masks_incomplete
+            and monotonic() - self._last_prefetch_try >= 60
+        ):
+            # until every mask is here (one failed attempt waited for the
+            # next occasion before; a stream started then lacked them)
+            self.async_schedule_mask_prefetch()
         await lab.async_tick(monotonic() - started)
 
         return device_state
 
     async def _async_poll_during_stream(self, last: DeviceState) -> DeviceState:
-        """Read device state and stream status now and then during a stream.
+        """Read the stream status now and then during a stream.
 
         So a stream ended elsewhere (the LaMetric app, another program) is
         noticed: when the SKY no longer receives on two reads in a row, the
-        stream is cleaned up here. A failed read keeps the last state.
+        stream is cleaned up here (and the device state read again). The
+        device state itself is kept as it was until then.
         """
         self._last_stream_poll = monotonic()
         device = self.device
         device.reads_allowed = True
         try:
-            state = await self._async_fetch_device_state()
+            # only the light stream status: the full device state is slow to
+            # answer while the SKY is busy with frames (timeouts); it is read
+            # again right after the stream ends
             stream = await device.stream_state
         except (
             UpdateFailed,
@@ -328,8 +344,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 self.config_entry.async_create_background_task(
                     self.hass, self._async_stream_ended(), f"{DOMAIN} stream ended"
                 )
-        self._cache_state(state)
-        return state
+        return last
 
     async def _async_stream_ended(self) -> None:
         light = self.stream_light
@@ -520,6 +535,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             self._mask_catalog = masks
             self._mask_rasters.clear()
             self._mask_images.clear()
+            self._mask_failed.clear()
             self.mask_catalog_revision += 1
             self._last_mask_refresh = monotonic()
             if not self._prefetching_masks:
@@ -528,6 +544,14 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
             {"id": identifier, "name": name}
             for identifier, (name, _) in self._mask_catalog.items()
         ]
+
+    @property
+    def masks_incomplete(self) -> bool:
+        """Whether masks still have to be loaded before a stream."""
+        return not self._mask_catalog or any(
+            identifier not in self._mask_images and identifier not in self._mask_failed
+            for identifier in self._mask_catalog
+        )
 
     async def async_prefetch_sky_masks(self) -> None:
         """Download every mask while no stream runs (in the background).
@@ -538,6 +562,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         if self._prefetching_masks or self.streaming:
             return
         self._prefetching_masks = True
+        self._last_prefetch_try = monotonic()
         try:
             await self.async_get_sky_masks()
             for identifier in list(self._mask_catalog):
@@ -548,6 +573,7 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 try:
                     await self.async_get_sky_mask_image(identifier)
                 except HomeAssistantError as error:
+                    self._mask_failed.add(identifier)
                     LOGGER.debug("SKY mask %s not loaded: %s", identifier, error)
                 await asyncio.sleep(0.2)
         except HomeAssistantError as error:
@@ -907,6 +933,28 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 error,
             )
 
+    async def _async_stop_leftover_stream(self) -> None:
+        """A stream from before Home Assistant started: stop it.
+
+        After a restart nothing feeds the SKY any more, but it can still
+        report receiving (and show the last frame). Only at the first stream
+        check, and only while this integration sends nothing itself.
+        """
+        if (
+            getattr(self.stream_state, "status", None) != STREAM_STATUS_RECEIVING
+            or self.streaming
+            or self.effect_output == "sacn"
+        ):
+            return
+        LOGGER.info(
+            "%s still receives a stream from before; stopping it", self.device.host
+        )
+        try:
+            await self.device.stop_stream()
+            self.stream_state = await self.device.stream_state
+        except (LaMetricApiError, TimeoutError, aiohttp.ClientError) as error:
+            LOGGER.debug("Leftover stream not stopped: %s", error)
+
     async def _async_refresh_stream_state(self, device_state: DeviceState) -> None:
         """Refresh SKY stream state without failing the primary coordinator poll."""
         self._stream_error = None
@@ -918,6 +966,9 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
 
         try:
             self.stream_state = await self.device.stream_state
+            if self._first_stream_check:
+                self._first_stream_check = False
+                await self._async_stop_leftover_stream()
         except LaMetricAuthenticationError:
             self.stream_state = None
             LOGGER.debug(

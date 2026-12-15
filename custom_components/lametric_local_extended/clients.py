@@ -33,10 +33,16 @@ class StreamingDevice(LaMetricDevice):
     # may be read then (every couple of minutes)
     reads_allowed: bool = False
 
-    async def _request(self, uri: str, method: str, data: dict[str, Any] | None) -> Any:
+    async def _handle_api_request(
+        self,
+        uri: str,
+        method: str = hdrs.METH_GET,
+        data: dict[str, Any] | None = None,
+    ) -> Any:
+        # lametric-py 3: every request goes through here (no retries inside)
         if method == hdrs.METH_GET and not self.reads_allowed:
             require_idle(self.is_streaming())
-        return await super()._request(uri, method, data)
+        return await super()._handle_api_request(uri=uri, method=method, data=data)
 
     @property
     async def stream_state(self) -> StreamState:

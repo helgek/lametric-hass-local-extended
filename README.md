@@ -12,7 +12,7 @@ Local.
 
 ## Requirements
 
-- Home Assistant 2026.12.0 or later
+- Home Assistant 2026.12.2 or later
 - A LaMetric device on the local network (the SKY extras need a LaMetric SKY)
 
 ## Installation (HACS)

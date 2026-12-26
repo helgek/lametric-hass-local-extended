@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0b62 (unreleased)
+
+- A stream left over from before Home Assistant started is no longer
+  stopped at the first poll - taken back like in the original integration
+  (revert of b1d7242 on 19 Dec). It could also have ended a stream of
+  another program, e.g. the original integration installed alongside.
+
 ## 1.0.0b61 (unreleased)
 
 From the original integration (ElectroAttacks/lametric-hass-local v6.3.1-v6.3.5):

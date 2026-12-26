@@ -177,7 +177,6 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
         self._display_store_loaded = False
         self._last_display_on: bool | None = None
         self._maybe_rebooted = True  # first poll: the SKY may have restarted
-        self._first_stream_check = True  # a stream left over from before?
         self.lab = Polling()
         self._prev_on: bool | None = None
         self._failed_polls = 0
@@ -933,28 +932,6 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
                 error,
             )
 
-    async def _async_stop_leftover_stream(self) -> None:
-        """A stream from before Home Assistant started: stop it.
-
-        After a restart nothing feeds the SKY any more, but it can still
-        report receiving (and show the last frame). Only at the first stream
-        check, and only while this integration sends nothing itself.
-        """
-        if (
-            getattr(self.stream_state, "status", None) != STREAM_STATUS_RECEIVING
-            or self.streaming
-            or self.effect_output == "sacn"
-        ):
-            return
-        LOGGER.info(
-            "%s still receives a stream from before; stopping it", self.device.host
-        )
-        try:
-            await self.device.stop_stream()
-            self.stream_state = await self.device.stream_state
-        except (LaMetricApiError, TimeoutError, aiohttp.ClientError) as error:
-            LOGGER.debug("Leftover stream not stopped: %s", error)
-
     async def _async_refresh_stream_state(self, device_state: DeviceState) -> None:
         """Refresh SKY stream state without failing the primary coordinator poll."""
         self._stream_error = None
@@ -966,9 +943,6 @@ class LaMetricCoordinator(DataUpdateCoordinator[DeviceState]):
 
         try:
             self.stream_state = await self.device.stream_state
-            if self._first_stream_check:
-                self._first_stream_check = False
-                await self._async_stop_leftover_stream()
         except LaMetricAuthenticationError:
             self.stream_state = None
             LOGGER.debug(

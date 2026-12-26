@@ -784,8 +784,8 @@ def test_receiving_status_does_not_pause_a_new_coordinator(
 
     assert result == sky_state
     assert coordinator.apps == {}
-    # a stream left over from before Home Assistant started is stopped
-    device.stop_stream.assert_awaited_once()
+    # a stream from elsewhere is left alone (the original took this back)
+    device.stop_stream.assert_not_awaited()
 
 
 def test_layout_and_masks_are_served_stale_while_streaming(

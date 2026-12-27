@@ -6,6 +6,10 @@ full control of the **LaMetric SKY's apps / effects**.
 Based on [LaMetric Local (`lametric_hass_local`)](https://github.com/ElectroAttacks/lametric-hass-local)
 by ElectroAttacks. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
+If you like this integration, I am happy about a small donation:
+
+<a href="https://buymeacoffee.com/helgek"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="45"></a>
+
 Domain: `lametric_local_extended` (services such as
 `lametric_local_extended.find_icons`), so it never collides with LaMetric
 Local.

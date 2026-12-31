@@ -37,7 +37,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.components.image import ImageEntity
@@ -216,7 +216,7 @@ def panel_mask(grid: Any) -> Image.Image | None:
     return geometry.coverage.point(lambda value: 255 if value else 0)
 
 
-def fits_panels(file: Path, mask: Image.Image) -> bool:
+def fits_panels(file: Path | BinaryIO, mask: Image.Image) -> bool:
     """Whether a picture was drawn for exactly these panels (blocking).
 
     It must have the matrix size, and in a few of its frames nearly all lit

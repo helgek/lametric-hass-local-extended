@@ -257,8 +257,13 @@ class StreamOutputSelect(StreamEntity, SelectEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Where the running effect is shown now."""
-        return {"active_output": self.coordinator.effect_output}
+        """Where the running effect is shown now, and whether its picture sets that."""
+        return {
+            "active_output": self.coordinator.effect_output,
+            # a picture drawn for these panels (✓) always goes by sACN
+            "fixed_by_picture": self.coordinator.effect_active
+            and getattr(self._light, "output_fixed", False) is True,
+        }
 
     async def async_select_option(self, option: str) -> None:
         """Keep the output; start a running template again with it."""

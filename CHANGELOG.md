@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0b63 (unreleased)
+
+- Pictures drawn for exactly these panels ("✓" in the picture library)
+  always play by sACN, also with the output "Stream": on the smaller
+  stream canvas only a part of them was visible. Choosing another picture
+  goes back to the output chosen. The Output select shows this in its
+  details (`fixed_by_picture`). An `output` given with an action still
+  counts.
+
 ## 1.0.0b62 (unreleased)
 
 - A stream left over from before Home Assistant started is no longer

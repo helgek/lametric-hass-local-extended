@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import math
 from collections.abc import Callable, Mapping
 from typing import Any, cast
@@ -80,7 +81,8 @@ from .effect_entities import (
 )
 from .entity import LaMetricEntity, async_cleanup_stale_entities
 from .helpers import lametric_api_exception_handler
-from .picture_source import async_load_picture
+from .picture_library import fits_panels, panel_mask
+from .picture_source import async_load_picture, is_picture_file
 from .sacn import (
     TEST_PATTERNS,
     SacnMatrix,
@@ -622,6 +624,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         # an sACN effect without its own mask follows "Mask" (as a stream)
         self._sacn_follows_mask = False
         self._sacn_mask_id: str | None = None
+        # the picture shown is drawn for these panels: sACN whatever is chosen
+        self.output_fixed = False
         self._renderer_effect_name: str | None = None
         # the renderer follows the "Streaming mask" select unless a mask was
         # given to it explicitly; the selection it shows now
@@ -1165,6 +1169,8 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
 
     async def _async_update_effect(self, **options: Any) -> None:
         """Change options of the running renderer; omitted options stay as they are."""
+        if "gif" in options and await self._async_restart_for_picture(options):
+            return
         await self._async_apply_renderer_update(dict(options))
         controls = self.coordinator.stream_controls
         if CONF_STREAM_CLOCK in options:
@@ -1216,6 +1222,65 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             raise ServiceValidationError("sACN needs the SKY's settings (private API)")
         return output
 
+    async def _async_picture_fits(self, source: Any) -> bool:
+        """Whether a picture file is drawn for exactly these panels ("✓")."""
+        source = str(source or "").strip()
+        if not source or not is_picture_file(source):
+            return False
+        grid = (await self.coordinator.async_get_sky_layout()).triangle
+        data = await async_load_picture(self.hass, source)
+
+        def check() -> bool:
+            mask = panel_mask(grid)
+            return mask is not None and fits_panels(io.BytesIO(data), mask)
+
+        return await self.hass.async_add_executor_job(check)
+
+    async def _async_choose_output(
+        self, options: dict[str, Any], output: str | None
+    ) -> str:
+        """Stream or sACN; a picture drawn for these panels always by sACN.
+
+        Such a picture has the size of the sACN matrix, the smaller stream
+        canvas would show a part of it only. An ``output`` given with an
+        action still counts.
+        """
+        chosen = self._resolve_output(options[CONF_STREAM_EFFECT], output)
+        self.output_fixed = (
+            output is None
+            and self.coordinator.app_settings is not None
+            and await self._async_picture_fits(options.get("gif"))
+        )
+        return OUTPUT_SACN if self.output_fixed else chosen
+
+    async def _async_restart_for_picture(self, options: dict[str, Any]) -> bool:
+        """Start the template again when its new picture needs the other output."""
+        template = self.coordinator.stream_template
+        if (
+            template not in TEMPLATES
+            or not self.coordinator.effect_active
+            or self.coordinator.app_settings is None
+        ):
+            return False
+        current = self.coordinator.effect_output
+        fits = await self._async_picture_fits(options["gif"])
+        if fits:
+            restart = current == OUTPUT_STREAM
+        else:
+            # back to the output chosen, when only the picture before needed sACN
+            effect_name = TEMPLATES[template][CONF_STREAM_EFFECT]
+            restart = (
+                self.output_fixed and self._resolve_output(effect_name, None) != current
+            )
+            self.output_fixed = False
+        if restart:
+            await self.async_start_template(
+                template, self.coordinator.stream_source or SOURCE_TEMPLATE, options
+            )
+        elif fits:
+            self.output_fixed = True
+        return restart
+
     async def async_start_template(
         self,
         template: str,
@@ -1239,7 +1304,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
         options = {**START_RENDERER_SCHEMA(options), **(overrides or {})}
         if CONF_STREAM_MASK in options:
             mask = options.pop(CONF_STREAM_MASK)
-        chosen = self._resolve_output(options[CONF_STREAM_EFFECT], output)
+        chosen = await self._async_choose_output(options, output)
         if chosen == OUTPUT_SACN:
             if mask not in (_OMITTED, None):
                 options[CONF_STREAM_MASK] = str(mask)
@@ -1298,7 +1363,7 @@ class LaMetricLightEntity(LaMetricEntity, LightEntity):
             return
         if CONF_STREAM_EFFECT not in options:
             raise ServiceValidationError("Give a template or an effect")
-        chosen = self._resolve_output(options[CONF_STREAM_EFFECT], output)
+        chosen = await self._async_choose_output(options, output)
         if chosen == OUTPUT_SACN:
             await self._async_start_sacn_effect(**options)
         else:

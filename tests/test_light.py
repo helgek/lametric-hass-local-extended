@@ -6,6 +6,7 @@ import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace as dc_replace
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -20,6 +21,7 @@ from lametric import (
     LaMetricConnectionError,
     StreamConfig,
 )
+from PIL import Image
 
 from custom_components.lametric_local_extended.const import (
     CONF_STREAM_CLOCK,
@@ -50,7 +52,12 @@ from custom_components.lametric_local_extended.light import (
     _coerce_transition,
     async_setup_entry,
 )
-from custom_components.lametric_local_extended.sky_layout import parse_layout
+from custom_components.lametric_local_extended.sky_layout import (
+    Grid,
+    Panel,
+    Point,
+    parse_layout,
+)
 from custom_components.lametric_local_extended.sky_motion import WavesMotion
 from custom_components.lametric_local_extended.sky_render import FadingPixelsLayer
 from tests.conftest import _build_device_state
@@ -1267,3 +1274,90 @@ def test_effect_output_auto_follows_the_effect() -> None:
     assert entity._resolve_output("gif", None) == "stream"
     entity.coordinator.app_settings = None
     assert entity._resolve_output("gif", "auto") == "stream"
+
+
+def _picture_entity(tmp_path: Any) -> tuple[LaMetricLightEntity, dict[str, str]]:
+    """A SKY set to "Stream" and pictures with and without "✓"."""
+    from custom_components.lametric_local_extended.picture_library import panel_mask
+
+    grid = Grid(
+        40, 20, (Panel("a", "t64", 0, (Point(0, 0), Point(20, 0), Point(0, 20))),)
+    )
+    entity, _ = _takeover_entity({})
+    entity.coordinator.stream_custom = {"_settings": {"output": "stream"}}
+    entity.coordinator.async_get_sky_layout = AsyncMock(
+        return_value=MagicMock(triangle=grid)
+    )
+    mask = panel_mask(grid)
+    assert mask is not None
+    pictures = {
+        "fits": Image.merge("RGB", (mask, mask, mask)),
+        "beside": Image.new("RGB", (40, 20), (255, 0, 0)),
+        "small": Image.new("RGB", (16, 16), (255, 0, 0)),
+    }
+    paths = {}
+    for name, picture in pictures.items():
+        paths[name] = str(tmp_path / f"{name}.png")
+        picture.save(paths[name])
+
+    async def load(_hass: Any, source: str) -> bytes:
+        return Path(source).read_bytes()
+
+    async def job(func: Any, *args: Any) -> Any:
+        return func(*args)
+
+    entity.hass = MagicMock()
+    entity.hass.async_add_executor_job = job
+    entity._load_for_test = load  # type: ignore[attr-defined]
+    return entity, paths
+
+
+def test_picture_drawn_for_the_panels_always_goes_by_sacn(tmp_path: Any) -> None:
+    entity, paths = _picture_entity(tmp_path)
+    module = "custom_components.lametric_local_extended.light.async_load_picture"
+
+    def choose(gif: str | None, output: str | None = None) -> str:
+        return asyncio.run(
+            entity._async_choose_output({"effect": "gif", "gif": gif}, output)
+        )
+
+    with patch(module, side_effect=entity._load_for_test) as load:  # type: ignore[attr-defined]
+        assert choose(paths["fits"]) == "sacn"
+        assert entity.output_fixed is True
+        assert choose(paths["fits"], "stream") == "stream"  # an action's own output
+        for other in (paths["beside"], paths["small"], None):
+            assert choose(other) == "stream"
+            assert entity.output_fixed is False
+        load.reset_mock()
+        for online in ("7646", "divoom:group1/x", "https://example.org/a.gif"):
+            assert choose(online) == "stream"
+        load.assert_not_called()  # not loaded twice
+        entity.coordinator.app_settings = None  # no sACN without the private API
+        assert choose(paths["fits"]) == "stream"
+
+
+def test_new_picture_changes_the_output_of_the_running_effect(tmp_path: Any) -> None:
+    entity, paths = _picture_entity(tmp_path)
+    coordinator = entity.coordinator
+    coordinator.stream_template = "Pixel art"
+    coordinator.stream_source = "template"
+    coordinator.effect_active = True
+    coordinator.effect_output = "stream"
+    module = "custom_components.lametric_local_extended.light.async_load_picture"
+
+    def change(name: str) -> bool:
+        return asyncio.run(entity._async_restart_for_picture({"gif": paths[name]}))
+
+    with (
+        patch(module, side_effect=entity._load_for_test),  # type: ignore[attr-defined]
+        patch.object(entity, "async_start_template", AsyncMock()) as start,
+    ):
+        assert change("small") is False  # stays on the stream
+        assert change("fits") is True
+        start.assert_awaited_once_with("Pixel art", "template", {"gif": paths["fits"]})
+        coordinator.effect_output = "sacn"
+        entity.output_fixed = True
+        assert change("fits") is False  # sACN already
+        assert change("small") is True  # back to the output chosen
+        entity.output_fixed = False  # sACN asked for by an action
+        assert change("small") is False

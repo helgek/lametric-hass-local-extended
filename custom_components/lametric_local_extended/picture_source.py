@@ -26,6 +26,13 @@ from .icon_library import _read_all, icon_library, icon_library_allowed
 MAX_BYTES = 4 * 1024 * 1024
 
 
+def is_picture_file(source: str) -> bool:
+    """Whether ``source`` names a file (no icon id, gallery picture or URL)."""
+    return not (
+        source.isdigit() or source.startswith((SOURCE_PREFIX, "http://", "https://"))
+    )
+
+
 async def async_load_picture(hass: HomeAssistant, source: str) -> bytes:
     """The bytes of the picture ``source`` names."""
     source = source.strip()

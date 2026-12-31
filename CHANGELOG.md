@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0b64 (unreleased)
+
+- The GIF folder status no longer rescans the folder in a loop: an
+  unchanged scan wakes no other entities, and each status entity scans at
+  most once per minute (fix of 28 Dec, until now only on its own branch).
+
 ## 1.0.0b63 (unreleased)
 
 - Pictures drawn for exactly these panels ("✓" in the picture library)

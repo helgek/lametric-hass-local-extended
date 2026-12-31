@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from time import monotonic
 from typing import Any, NamedTuple
 from xml.sax.saxutils import escape, quoteattr
 
@@ -2093,6 +2094,7 @@ class _GifFolderEntity(LaMetricEffectEntity):
     async def _async_scan(self) -> FolderScan:
         """Rescan the folder (creates the default folder) and notify entities."""
         state = self._state
+        previous = (state.allowed, state.scan)
         state.allowed = self.hass.config.is_allowed_path(state.folder)
         if not state.allowed:
             state.scan = FolderScan(state.folder, exists=False)
@@ -2102,7 +2104,11 @@ class _GifFolderEntity(LaMetricEffectEntity):
                     state.folder, create=state.folder == state.default_folder
                 )
             )
-        self.coordinator.async_update_listeners()
+        # FolderScan has value equality, including file names and image data.
+        # An unchanged scan must not wake every coordinator entity again:
+        # another folder status listener would rescan and wake this one in turn.
+        if previous != (state.allowed, state.scan):
+            self.coordinator.async_update_listeners()
         return state.scan
 
     def _plan(self) -> SyncPlan | None:
@@ -2238,16 +2244,29 @@ class EffectGifFolderStatus(_GifFolderEntity, SensorEntity):
     _attr_icon = "mdi:folder-information"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _scanning = False
+    _last_scan_requested = float("-inf")
+    _SCAN_INTERVAL = 60.0
 
     async def async_added_to_hass(self) -> None:
         """Scan the folder once the entity is set up."""
-        await super().async_added_to_hass()
-        await self._async_scan()
+        self._scanning = True
+        self._last_scan_requested = monotonic()
+        try:
+            await super().async_added_to_hass()
+            await self._async_scan()
+        finally:
+            self._scanning = False
 
     def _handle_coordinator_update(self) -> None:
-        """Rescan with every settings poll (files may have changed)."""
+        """Refresh folder diagnostics at most once per minute per entity."""
         super()._handle_coordinator_update()
-        if not self._scanning and self.hass is not None:
+        now = monotonic()
+        if (
+            not self._scanning
+            and self.hass is not None
+            and now - self._last_scan_requested >= self._SCAN_INTERVAL
+        ):
+            self._last_scan_requested = now
             self._scanning = True
             # background task: Home Assistant's start does not wait for it
             self.hass.async_create_background_task(

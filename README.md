@@ -14,6 +14,14 @@ Domain: `lametric_local_extended` (services such as
 `lametric_local_extended.find_icons`), so it never collides with LaMetric
 Local.
 
+## Try it in the browser
+
+[![Touch display pages with a simulated SKY above them](https://raw.githubusercontent.com/helgek/lametric-hass-local-extended/main/sky-demo/preview.png)](https://helgek.github.io/lametric-hass-local-extended/)
+
+The [SKY display demo](https://helgek.github.io/lametric-hass-local-extended/)
+simulates touch display pages for the SKY: effects, apps, pictures, colors and
+patterns. Nothing in it reaches a real device.
+
 ## Requirements
 
 - Home Assistant 2026.12.2 or later

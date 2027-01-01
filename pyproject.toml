@@ -37,6 +37,7 @@ dev = [
 # ------------------------------------------------------------------------------
 [tool.ruff]
 target-version = "py314"
+extend-exclude = ["sky-demo"]
 line-length = 88
 
 [tool.ruff.lint]
@@ -58,6 +59,7 @@ ignore_missing_imports = true
 warn_unused_configs = true
 disallow_untyped_defs = true
 explicit_package_bases = true
+exclude = ["^sky-demo/"]
 
 [[tool.mypy.overrides]]
 module = "tests.*"

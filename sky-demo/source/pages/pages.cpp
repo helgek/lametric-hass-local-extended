@@ -1450,7 +1450,7 @@ static struct Sky {
   struct Grid {
     O *box = nullptr, *sel_o = nullptr, *press = nullptr, *load = nullptr;
     S ent, kind; int ring_h = 0, page = -1, pages = 1, rq = 0, sel = -1, parts = 0, rows = 1, cols = 1, cw = 1, ch = 1, wait = -1;
-    std::vector<S> names; std::vector<O *> im, rg; S url; bool ready = false; uint32_t ms = 0;
+    std::vector<S> names; std::vector<O *> im, rg, ce; S url; bool ready = false; uint32_t ms = 0;
   };
   std::map<S, Pix> pix;
   std::vector<std::pair<S, S>> jobs;           
@@ -2686,7 +2686,7 @@ static struct Sky {
   void open_grid(O *p, int x, int y, int w, int h, const S &ent, const S &kind, int pg_) {
     if (kind == "library" && g.box) { lv_obj_delete(g.box); g.box = nullptr; }
     g.box = h ? scroll(p, x, y, w + 4, h) : box(p, x, y, w, 120, 0, "");
-    g.ent = ent; g.kind = kind; g.page = pg_; g.im.clear(); g.rg.clear(); g.sel_o = g.press = nullptr; g.ready = false; g.wait = -1; g.sel = -1; g.names.clear();
+    g.ent = ent; g.kind = kind; g.page = pg_; g.im.clear(); g.rg.clear(); g.ce.clear(); g.sel_o = g.press = nullptr; g.ready = false; g.wait = -1; g.sel = -1; g.names.clear();
     pic(g.box, w / 2 - 80, 40, 28, 28, "spin", 0, "");
     lbl(g.box, w / 2 - 40, 44, 200, R16, "sx2", kind == "library" ? "Loading pictures…" : "Loading…");
     g.ms = millis();
@@ -2705,27 +2705,35 @@ static struct Sky {
     bool pal_ = g.kind == "palette" || g.kind == "gradient" || g.kind == "country", lib = g.kind == "library";
     g.cols = pal_ ? 3 : 4; g.cw = lib ? 153 : (pal_ ? 186 : 137); g.ch = lib ? 118 : (pal_ ? 64 : 98);
     int cx = g.cw + 8, cy = g.ch + 8, n = g.names.size();
-    lv_obj_clean(g.box); g.im.clear(); g.rg.clear(); g.sel_o = g.press = nullptr;
+    lv_obj_clean(g.box); g.im.clear(); g.rg.clear(); g.ce.clear(); g.sel_o = g.press = nullptr;
     int H = ((n + g.cols - 1) / g.cols) * cy;
     if (n == 1 && g.names[0].empty()) { lbl(g.box, 8, 30, 500, R16, "sx2", lib ? "No pictures. Tap the search field for other words." : "Nothing to choose here."); return; }
     O *in = lib ? box(g.box, 0, 0, 636, H, 0, "") : g.box;
     if (!lib) lv_obj_set_height(g.box, H + (g.pages > 1 ? 68 : 0));
     g.url = id(ts_x_grid).state; g.ms = millis() | 1;
     g.ring_h = lib ? 92 : (pal_ ? 40 : 72);
+    const int qx = lib ? 36 : (pal_ ? 10 : 12), qy = lib ? 8 : (pal_ ? 9 : 10), qw = lib ? 80 : (pal_ ? 166 : 113), qh = lib ? 80 : (pal_ ? 26 : 54);
+    for (int i = 0; i < n; i++) {
+      int x = (i % g.cols) * cx, y = (i / g.cols) * cy;
+      O *c = box(in, x, y, g.cw, g.ch, 14, "card", "bd");
+      lv_obj_set_style_border_width(c, 2, LV_PART_MAIN);
+      g.ce.push_back(image(box(in, x + qx, y + qy, qw, qh, 0, ""), -(x + qx), -(i / g.cols % g.rows * cy + qy), nullptr));
+    }
     for (int i = 0; i < g.parts; i++) {
       g.im.push_back(image(in, 0, i * g.rows * cy, nullptr)); g.rg.push_back(nullptr);
+      id(l_sh)(g.im.back(), false);                 
       S u = part_url(i);
       if (u.empty()) continue;
       if (fetch("g" + to_string(i), u)) { grid_pic(i); continue; }
       int a = i * g.rows * g.cols, e = std::min(n, a + g.rows * g.cols);
       O *w = g.rg[i] = box(in, 0, i * g.rows * cy, g.cols * cx, std::max(1, (e - a + g.cols - 1) / g.cols) * cy, 0, "");
-      for (int q = 0; q < e - a; q++) box(w, (q % g.cols) * cx, (q / g.cols) * cy, g.cw, g.ch, 14, "card");
+      for (int q = 0; q < e - a; q++) box(w, (q % g.cols) * cx, (q / g.cols) * cy, g.cw, g.ch, 14, "");
     }
     for (int i = 0; i < n; i++) {
       auto f = cut(g.names[i], '~');
       int x = (i % g.cols) * cx, y = (i / g.cols) * cy;
-      lbl(in, x + 6, y + (lib ? 94 : (pal_ ? 40 : 72)), g.cw - 12, R14, "white", f[0], 1);          
-      if (f.size() > 1) lbl(in, x + g.cw - 32, y + 8, 26, M20, "white", "\U000F093A", 1);
+      lbl(in, x + 6, y + (lib ? 94 : (pal_ ? 40 : 72)), g.cw - 12, R14, "tx", f[0], 1);
+      if (f.size() > 1) lbl(in, x + g.cw - 32, y + 8, 26, M20, "sx2", "\U000F093A", 1);
     }
     g.press = box(in, 0, 0, g.cw, g.ch, 14, "white"); lv_obj_set_style_bg_opa(g.press, LV_OPA_20, LV_PART_MAIN); id(l_sh)(g.press, false);
     g.sel_o = box(in, 0, 0, g.cw, g.ch, 14, "", "vio"); lv_obj_set_style_border_width(g.sel_o, 3, LV_PART_MAIN);
@@ -2771,8 +2779,12 @@ static struct Sky {
   void grid_pic(int i) {
     if (!g.box || i >= (int) g.im.size()) return;
     if (i < (int) g.rg.size() && g.rg[i]) { lv_obj_delete(g.rg[i]); g.rg[i] = nullptr; }
-    lv_image_set_src(g.im[i], &pix["g" + to_string(i)].d);
-    lv_obj_invalidate(g.im[i]);
+    const lv_image_dsc_t *d = &pix["g" + to_string(i)].d;
+    lv_image_set_src(g.im[i], d);
+    for (int k = i * g.rows * g.cols; k < std::min((int) g.ce.size(), (i + 1) * g.rows * g.cols); k++) {
+      lv_image_set_src(g.ce[k], d);
+      lv_obj_invalidate(g.ce[k]);
+    }
     if (g.kind == "library") { bigsig = ""; sig_left = ""; ev_all = millis() | 1; }
   }
   std::vector<S> lib() { auto d = cut(id(ts_sky_lib).state, '~'); while (d.size() < 7) d.push_back(""); return d; }
